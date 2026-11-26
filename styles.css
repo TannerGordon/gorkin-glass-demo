@@ -130,8 +130,6 @@ body { margin: 0; }
 #gorkin-preview .shell { grid-template-columns: 190px minmax(0,1fr); min-height: 100svh; max-width: 1550px; margin: 0 auto; }
 #gorkin-preview .sidebar { padding: 27px 15px; }
 #gorkin-preview main { width: 100%; max-width: 1200px; margin: 0 auto; padding: 24px clamp(13px,3vw,42px) 48px; }
-#gorkin-preview .demo-notice { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; margin: 0 0 17px; padding: 8px 11px; border: 1px solid #d5e6f9; border-radius: 7px; background: #e9f3ff; color: #254c78; font-size: 13px; }
-#gorkin-preview .demo-notice strong { color: #16487e; }
 #gorkin-preview button { cursor: pointer; }
 #gorkin-preview button:hover { filter: brightness(.95); }
 #gorkin-preview :focus-visible { outline: 2px solid #165da4; outline-offset: 3px; }
@@ -190,7 +188,7 @@ body { margin: 0; }
 }
 @media print {
   body { background: #fff; }
-  #gorkin-preview .sidebar, #gorkin-preview .demo-notice, #gorkin-preview .tabs, #gorkin-preview .title-row, #gorkin-preview .back, #gorkin-preview .tools { display:none !important; }
+  #gorkin-preview .sidebar, #gorkin-preview .tabs, #gorkin-preview .title-row, #gorkin-preview .back, #gorkin-preview .tools { display:none !important; }
   #gorkin-preview .shell, #gorkin-preview main { display:block; min-height:0; padding:0; }
   #gorkin-preview .quote-output { max-width:none; border:0; background:#fff; }
 }
