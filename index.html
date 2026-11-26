@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Gorkin Glass workspace demo with fictional jobs.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Gorkin Glass · Workspace Demo</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to workspace</a>
+<div id="gorkin-preview">
+  <div class="app" >
+    <div class="shell">
+      <nav class="sidebar" aria-label="Workspace">
+        <div class="brand"><span class="mark" aria-hidden="true">G</span>Gorkin Glass</div>
+        <button type="button" data-page="jobs" aria-current="page">Jobs</button>
+        <button type="button" data-page="schedule">Schedule</button>
+        <button type="button" data-settings="company">Settings</button>
+        <small>Gorkin workspace</small>
+      </nav>
+      <main id="main-content" tabindex="-1">
+        <aside class="demo-notice" aria-label="Demo mode"><strong>Demo</strong><span>Use sample data only. Changes reset when you refresh or close this page.</span></aside>
+        <section data-screen="jobs" hidden>
+          <header class="title-row"><h1>Jobs</h1><button class="action" type="button" data-page="new">New job</button></header>
+          <div class="panel list" data-jobs-list></div>
+        </section>
+        <section data-screen="new" hidden>
+          <button class="back" type="button" data-page="jobs">All jobs</button>
+          <header class="title-row"><h1>New job</h1></header>
+          <div class="panel settings-form">
+            <form data-new-job>
+              <label class="stacked">Job name<input name="jobName" required maxlength="100" placeholder="Project or customer name"></label>
+              <label class="stacked">Room<input name="room" maxlength="100"></label>
+              <div class="tools"><button class="action" type="submit">Create job</button></div>
+            </form>
+          </div>
+        </section>
+        <section data-screen="job">
+          <button class="back" type="button" data-page="jobs">All jobs</button>
+          <header class="title-row">
+            <div><h1 data-job-title>Oak Lane shower</h1><p class="meta" data-job-meta>GG-024 · Second-floor bath</p></div>
+            <div class="job-actions"><span class="tag" data-job-status>Quote draft</span><button class="action" type="button" data-schedule-start="job">Add to schedule</button></div>
+          </header>
+          <div class="tabs" role="group" aria-label="Job folder">
+            <button type="button" aria-pressed="true" data-section-choice="overview">Overview</button>
+            <button type="button" aria-pressed="false" data-section-choice="quote">Quotes</button>
+            <button type="button" aria-pressed="false" data-section-choice="drawings">Glass diagrams</button>
+            <button type="button" aria-pressed="false" data-section-choice="documents">Other documents</button>
+            <button type="button" aria-pressed="false" data-section-choice="orders">Orders</button>
+            <button type="button" aria-pressed="false" data-section-choice="books">Bookkeeping</button>
+          </div>
+          <div data-section="overview">
+            <section class="panel client-panel" aria-labelledby="gorkin-client-heading">
+              <div class="client-heading">
+                <h2 id="gorkin-client-heading">Client details</h2>
+                <button class="secondary" type="button" data-contact-action="edit" aria-controls="gorkin-client-form" aria-expanded="false">Edit client details</button>
+              </div>
+              <dl class="client-grid" data-contact-summary></dl>
+              <p class="meta" data-contact-empty hidden>Add the primary contact and the address where the crew will work.</p>
+              <form class="client-form" id="gorkin-client-form" data-contact-form hidden>
+                <div class="field-grid">
+                  <label>Client name<input name="name" maxlength="120" autocomplete="off"></label>
+                  <label>Primary phone<input name="phone" type="tel" maxlength="40" autocomplete="off"></label>
+                  <label>Email<input name="email" type="email" maxlength="254" autocomplete="off"></label>
+                  <label>Job site address<input name="address" maxlength="250" autocomplete="off"></label>
+                </div>
+                <div class="tools">
+                  <button class="action" type="submit">Update client details</button>
+                  <button class="secondary" type="button" data-contact-action="cancel">Cancel</button>
+                </div>
+              </form>
+              <p class="meta client-status" data-contact-status role="status"></p>
+            </section>
+            <div class="panels">
+            <section class="panel">
+              <div class="next">
+                <span class="meta">Next step</span>
+                <h3 data-job-next>Get the quote ready for the office</h3>
+                <p class="meta" data-job-next-detail>Site visit complete · Final sizes to confirm</p>
+                <button class="action" type="button" data-section-choice="quote">Open quotes</button>
+              </div>
+              <h2>Job activity</h2>
+              <ul class="activity" data-activity-oak>
+                <li><h3>Site visit completed</h3><p class="meta">Alex and Jordan measured the opening.</p></li>
+                <li><h3>Job opened</h3><p class="meta">Customer called about a shower enclosure.</p></li>
+              </ul>
+              <p class="meta" data-activity-empty hidden>Job opened.</p>
+            </section>
+            <section class="panel">
+              <h2>Job files</h2>
+              <button class="diagram-thumb" type="button" data-section-choice="drawings" data-overview-sketch aria-label="Open glass diagrams"><img src="./samples/oak-lane-diagram.png" alt="Dimensioned sample shower diagram"></button>
+              <button class="doc" type="button" data-section-choice="drawings"><span data-file-count="drawings">Glass diagrams</span></button>
+              <button class="doc" type="button" data-section-choice="documents"><span data-file-count="documents">Other documents</span></button>
+            </section>
+            </div>
+            <section class="panel notes"><h2>Scheduled appointments</h2><div data-job-appointments></div></section>
+            <section class="panel notes" data-notes-location="overview"></section>
+          </div>
+          <div data-section="quote" hidden>
+            <div data-quote-list>
+              <div class="section-header"><h2>Quotes</h2><div class="job-actions"><button class="secondary" type="button" data-settings="job">Job template settings</button><button class="action" type="button" data-new-quote>New quote</button></div></div>
+              <div class="panel list" data-quote-rows></div>
+            </div>
+            <div data-quote-editor hidden>
+              <button class="back" type="button" data-quote-mode="list">All quotes</button>
+              <div class="quote-name"><label class="stacked">Quote name<input data-quote-name maxlength="100"></label></div>
+              <div class="panels quote-panels">
+                <section class="panel" aria-label="Editable quote form">
+                  <h2 data-template-name></h2>
+                  <div class="field-grid" data-template-header></div>
+                  <span class="field-caption">Tap a blank to enter the job details.</span>
+                  <div class="clause" data-template-copy></div>
+                  <hr class="rule">
+                  <label class="stacked">Total before add-ons ($)<input data-amount="base" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+                  <hr class="rule">
+                  <h3>Add-on options</h3>
+                  <div data-template-addons></div>
+                  <div class="tools"><button class="secondary" type="button" data-settings="job">Job template settings</button></div>
+                </section>
+                <section class="panel quote-summary">
+                  <h2>Customer pricing</h2>
+                  <label class="check"><input type="checkbox" data-discount-enabled>Show cash or check discount</label>
+                  <label class="stacked" data-discount-control hidden>Discount amount ($)<input data-amount="discount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                  <label class="stacked">Deposit ($)<input data-amount="deposit" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                  <div data-pricing aria-live="polite"></div>
+                  <div class="tools"><button class="action" type="button" data-quote-mode="customer">Preview customer quote</button></div>
+                </section>
+              </div>
+              <section class="panel notes" aria-labelledby="quote-files-heading">
+                <h2 id="quote-files-heading">Quote attachments</h2>
+                <p class="meta">Select existing job files or add files to this job and quote.</p>
+                <div class="quote-files" data-quote-files></div>
+              </section>
+              <section class="panel notes" data-notes-location="quote"></section>
+            </div>
+            <section class="panel quote-output" data-quote-customer hidden>
+              <button class="back" type="button" data-quote-mode="editor">Back to quote</button>
+              <div data-customer-content></div>
+              <div class="tools"><button class="secondary" type="button" data-print-quote>Print quote preview</button></div>
+            </section>
+          </div>
+          <div data-section="drawings" hidden>
+            <section class="panel" data-file-area="drawings"></section>
+          </div>
+          <div data-section="documents" hidden>
+            <section class="panel" data-file-area="documents"></section>
+          </div>
+          <div data-section="orders" hidden>
+            <section class="panel settings-form">
+              <h2>Orders</h2>
+              <label class="stacked">Order notes<textarea data-order-notes rows="6" maxlength="5000" placeholder="Add supplier, order number, items, or delivery details."></textarea></label>
+              <div class="tools">
+                <button class="action" type="button" data-schedule-start="orders" data-appointment-type="Material delivery">Schedule delivery</button>
+                <button class="secondary" type="button" data-schedule-start="orders" data-appointment-type="Install">Schedule install</button>
+              </div>
+            </section>
+            <section class="panel notes"><h2>Deliveries and installs</h2><div data-order-appointments></div></section>
+          </div>
+          <div data-section="books" hidden>
+            <div class="panels">
+              <section class="panel">
+                <h2>Job costs and revenue</h2>
+                <div class="field-grid books-fields">
+                  <label>Labor hours<input data-books="hours" type="number" min="0" max="1000000" step="0.25" inputmode="decimal"></label>
+                  <label>Labor cost ($)<input data-books="labor" type="number" min="0" max="10000000" step="0.01" inputmode="decimal"></label>
+                  <label>Material costs ($)<input data-books="materials" type="number" min="0" max="10000000" step="0.01" inputmode="decimal"></label>
+                  <label>Other costs ($)<input data-books="other" type="number" min="0" max="10000000" step="0.01" inputmode="decimal"></label>
+                  <label>Job revenue ($)<input data-books="revenue" type="number" min="0" max="10000000" step="0.01" inputmode="decimal"></label>
+                </div>
+              </section>
+              <section class="panel"><h2>Job profit</h2><dl data-books-totals aria-live="polite"></dl></section>
+            </div>
+            <section class="panel notes">
+              <label class="stacked"><span class="field-title">Bookkeeping notes</span><textarea data-books="notes" rows="4" maxlength="4000" placeholder="Add bookkeeping details for this job."></textarea></label>
+            </section>
+          </div>
+        </section>
+        <section data-screen="settings" hidden>
+          <button class="back" type="button" data-settings-back>Back to jobs</button>
+          <header class="title-row"><div><h1 data-settings-title>Settings</h1><p class="muted" data-settings-description></p></div></header>
+          <section class="panel settings-form">
+            <form data-template-settings>
+              <label class="stacked">Template name<input name="title" required maxlength="100"></label>
+              <div class="template-editor">
+                <fieldset><legend>Header fields</legend><div data-template-rows="header"></div><button class="secondary" type="button" data-add-template-row="header">Add header field</button></fieldset>
+                <fieldset><legend>Quote wording and fields</legend><p class="meta">Edit the wording and the blanks shown on the quote.</p><div data-template-rows="copy"></div>
+                  <div class="tools"><button class="secondary" type="button" data-add-template-row="copy">Add wording</button><button class="secondary" type="button" data-add-template-row="custom">Add fill-in field</button></div>
+                </fieldset>
+                <fieldset><legend>Add-on options</legend><div data-template-rows="addons"></div><button class="secondary" type="button" data-add-template-row="addons">Add option</button></fieldset>
+              </div>
+              <section class="template-preview" aria-label="Template preview"><h2>Template preview</h2><p data-template-example></p></section>
+              <div class="tools"><button class="action" type="submit">Apply template</button><span class="settings-state" data-settings-state role="status"></span></div>
+            </form>
+          </section>
+        </section>
+        <section data-screen="schedule" hidden>
+          <header class="title-row"><div><h1>Schedule</h1><p class="muted" data-week-range></p></div><button class="action" type="button" data-schedule-start="calendar">Add to schedule</button></header>
+          <div class="calendar-tools" role="group" aria-label="Calendar week">
+            <button class="secondary" type="button" data-week-move="-1">Previous week</button>
+            <button class="secondary" type="button" data-week-move="0">This week</button>
+            <button class="secondary" type="button" data-week-move="1">Next week</button>
+          </div>
+          <div class="panel week" aria-label="Week calendar" data-calendar-week></div>
+          <div class="agenda" data-calendar-agenda></div>
+        </section>
+        <section data-screen="appointment" hidden>
+          <button class="back" type="button" data-appointment-back>Back to schedule</button>
+          <header class="title-row"><h1 data-appointment-title>Add to schedule</h1></header>
+          <div class="panel settings-form">
+            <form data-appointment-form>
+              <label class="stacked">Job<select name="jobId" required></select></label>
+              <div class="field-grid calendar-fields" data-schedule-new-job hidden>
+                <label>New job name<input name="jobName" maxlength="100" disabled></label>
+                <label>Room<input name="room" maxlength="100" disabled></label>
+              </div>
+              <div class="field-grid calendar-fields">
+                <label>Appointment type<select name="type"><option>Site visit</option><option>Final measure</option><option>Install</option><option>Material delivery</option></select></label>
+                <label>Date<input name="date" type="date" required></label>
+                <label>Start time<input name="time" type="time" required></label>
+              </div>
+              <label class="stacked">Appointment notes<textarea name="notes" rows="3" maxlength="600"></textarea></label>
+              <div class="tools">
+                <button class="action" type="submit" data-appointment-submit>Add appointment</button>
+                <button class="secondary" type="button" data-appointment-back>Cancel</button>
+                <button class="secondary" type="button" data-appointment-job hidden>Open job</button>
+                <button class="secondary delete-action" type="button" data-appointment-remove hidden>Remove appointment</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
