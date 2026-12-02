@@ -5,7 +5,7 @@
   const form = find("[data-template-settings]");
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
   const fieldPattern = /\{\{([a-z][a-z0-9-]{0,39})\|([^{}|]+)\}\}/g;
-  const fileNames = { drawings: "Glass diagrams", documents: "Other documents" };
+  const fileNames = { drawings: "Glass diagrams", photos: "Jobsite photos", documents: "Other documents" };
   const contactFields = { name: "Client name", phone: "Primary phone", email: "Email", address: "Job site address" };
   let defaults = {
     title: "Frameless shower enclosure",
@@ -17,6 +17,12 @@
   let settingsScope = "company";
   let nextNumber = 25;
   const jobs = new Map();
+  const customers = new Map();
+  let currentCustomer = "bennett";
+  let nextCustomer = 1;
+  let nextWorkOrder = 1;
+  let nextCombinedQuote = 1;
+  let editingCost = null;
   const appointments = [];
   const calendarForm = find("[data-appointment-form]");
   const today = new Date();
@@ -29,16 +35,18 @@
 
   function addJob(id, data) {
     jobs.set(id, {
-      status: "New job", next: "Add job details", detail: "", notes: "", contact: {},
+      status: "New job", next: "Add job details", detail: "", notes: "", costs: [], paidOn: "",
       quotes: new Map(), quoteId: null, orderNotes: "", books: {},
-      template: { ...defaults }, files: { drawings: [], documents: [] }, ...data
+      template: { ...defaults }, files: { drawings: [], photos: [], documents: [] }, ...data
     });
   }
 
+  customers.set("bennett", { name: "Jamie Bennett", contact: { name: "Jamie Bennett", phone: "(202) 555-0142", email: "jamie@example.com", address: "24 Oak Lane" }, combined: [] });
+  customers.set("maple", { name: "118 Maple Street", contact: { address: "118 Maple Street" }, combined: [] });
+  customers.set("west-ridge", { name: "9 West Ridge Drive", contact: { address: "9 West Ridge Drive" }, combined: [] });
   addJob("oak", {
-    number: "GG-024", name: "Oak Lane shower", room: "Second-floor bath", status: "Quote draft",
-    next: "Get the quote ready for the office", detail: "Site visit complete · Final sizes to confirm",
-    contact: { name: "Jamie Bennett", phone: "(202) 555-0142", email: "jamie@example.com", address: "24 Oak Lane" }
+    number: "GG-024", name: "Upstairs shower", customerId: "bennett", room: "Second-floor bath", status: "Quote draft",
+    next: "Get the quote ready for the office", detail: "Site visit complete · Final sizes to confirm"
   });
   const oak = jobs.get("oak");
   oak.files.drawings.push({ id: "sample-drawing", name: "Oak Lane site diagram.pdf", kind: "pdf", url: "./samples/oak-lane-diagram.pdf", label: "For quote" });
@@ -50,14 +58,20 @@
     amounts: { base: "2150", discount: "160" }, hasDiscount: true, attachments: new Set(["sample-drawing"])
   });
   addJob("mirror", {
-    number: "GG-023", name: "Maple Street mirrors", room: "Primary bath", status: "Site visit booked",
+    number: "GG-023", name: "Primary bath mirrors", customerId: "maple", room: "Primary bath", status: "Site visit booked",
     next: "Initial site visit", detail: "Check outlet clearance and final mirror size.",
     notes: "Confirm vanity width and outlet locations at the site visit."
   });
   addJob("wine", {
-    number: "GG-021", name: "West Ridge wine room", room: "Lower level", status: "Install booked",
+    number: "GG-021", name: "Wine room", customerId: "west-ridge", room: "Lower level", status: "Install booked",
     next: "Install", detail: "Material received. The crew can install."
   });
+  addJob("oak-downstairs", { number: "GG-025", customerId: "bennett", name: "Downstairs shower", room: "First-floor bath", status: "Quote draft" });
+  createQuote(jobs.get("oak-downstairs"), "Downstairs enclosure", { amounts: { base: "1875" } });
+  addJob("oak-archive", { number: "GG-010", customerId: "bennett", name: "Guest bath enclosure", room: "Guest bathroom", status: "Paid", paidOn: dayKey(new Date(today.getFullYear() - 2, 5, 13)) });
+  createQuote(jobs.get("oak-archive"), "Guest bath enclosure", { amounts: { base: "1650" }, saved: true });
+  nextNumber = 26;
+  const activeCustomer = () => customers.get(currentCustomer);
   const activeJob = () => jobs.get(current);
   const activeQuote = () => activeJob().quotes.get(activeJob().quoteId);
   const dateFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -90,13 +104,89 @@
     element?.focus({ preventScroll: true });
   }
 
+  function customerProjects(customerId = currentCustomer) {
+    return [...jobs].filter(([, project]) => project.customerId === customerId);
+  }
+
+  function openCustomer(id) {
+    currentCustomer = id;
+    find("[data-project-form]").hidden = true;
+    renderCustomer();
+    showPage("customer");
+    focus(find("[data-new-project]"));
+  }
+
   function renderJobs() {
-    find("[data-jobs-list]").replaceChildren(...[...jobs].reverse().map(([id, job]) => {
+    find("[data-jobs-list]").replaceChildren(...[...customers].reverse().map(([id, customer]) => {
       const item = element("div", "list-row");
       const details = element("div");
-      details.append(button(job.name, "", { job: id }), element("span", "meta", [job.room, job.number].filter(Boolean).join(" · ")));
-      item.append(details, element("span", "tag", job.status));
+      const count = customerProjects(id).filter(([, project]) => !project.paidOn).length;
+      details.append(button(customer.name, "", { customer: id }), element("span", "meta", customer.contact.address));
+      item.append(details, element("span", "tag", count + " active"));
       return item;
+    }));
+  }
+
+  function renderCustomer() {
+    const customer = activeCustomer();
+    find("[data-customer-title]").textContent = customer.name;
+    find("[data-customer-address]").textContent = customer.contact.address || "";
+    renderContact();
+    find("[data-combine-status]").textContent = "";
+    const projects = customerProjects();
+    const activeCount = projects.filter(([, project]) => !project.paidOn).length;
+    find("[data-customer-project-count]").textContent = activeCount + " active";
+    for (const group of ["active", "paid"]) {
+      const rows = projects.filter(([, project]) => Boolean(project.paidOn) === (group === "paid")).map(([id, project]) => {
+        const row = element("div", "list-row");
+        const details = element("div");
+        const date = project.paidOn ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(parseDay(project.paidOn)) : "";
+        details.append(button(project.name, "", { job: id }), element("span", "meta", [project.room, project.number, date].filter(Boolean).join(" · ")));
+        row.append(details, element("span", "tag", project.paidOn ? "Paid" : project.status));
+        return row;
+      });
+      find('[data-project-list="' + group + '"]').replaceChildren(...(rows.length ? rows : [element("p", "list-empty meta", group === "paid" ? "No paid projects yet." : "No active projects.")]));
+    }
+    renderCombined();
+  }
+
+  function selectedQuoteTotal(project, quote) {
+    const base = cents(quote.amounts.base);
+    if (base == null) return null;
+    return addOnNames(project).reduce((sum, name) => {
+        const item = quote.addons.get(name);
+        return sum + (item?.selected ? cents(item.amount) || 0 : 0);
+      }, base);
+  }
+
+  function renderCombined() {
+    const projects = customerProjects().filter(([, project]) => !project.paidOn);
+    const options = projects.flatMap(([id, project]) => {
+      const quotes = [...project.quotes].filter(([, quote]) => selectedQuoteTotal(project, quote) != null);
+      if (!quotes.length) return [];
+      const label = element("label", "stacked", project.name);
+      const select = element("select");
+      select.name = id;
+      select.append(element("option", "", "Skip this project"));
+      select.firstElementChild.value = "";
+      for (const [quoteId, quote] of quotes) {
+        const option = element("option", "", quote.number + " · " + (quote.name || "Untitled quote") + " · " + amount(selectedQuoteTotal(project, quote)));
+        option.value = quoteId;
+        select.append(option);
+      }
+      label.append(select);
+      return [label];
+    });
+    find("[data-combine-options]").replaceChildren(...(options.length ? options : [element("p", "meta", "Add a priced quote to an active project first.")]));
+    find("[data-combine-form] button").disabled = !options.length;
+    find("[data-combined-list]").replaceChildren(...activeCustomer().combined.map(record => {
+      const section = element("section");
+      section.append(element("h3", "", record.number + " · " + amount(record.total)));
+      for (const line of record.lines) section.append(element("p", "meta", line.projectName + " · " + jobs.get(line.projectId).quotes.get(line.quoteId).number + " · " + amount(line.total)));
+      if (record.paidOn) section.append(element("span", "tag", "Demo payment recorded"));
+      else if (record.lines.some(line => jobs.get(line.projectId).paidOn)) section.append(element("span", "meta", "A project on this quote has already been paid."));
+      else section.append(button("Record demo payment", "secondary", { demoPayment: record.number }));
+      return section;
     }));
   }
 
@@ -114,20 +204,24 @@
     if (page === "jobs") renderJobs();
     if (page === "schedule") renderCalendar();
     if (page === "new") focus(find("[data-new-job] input"));
+    if (["jobs", "customer", "job"].includes(page) && window.matchMedia("(max-width: 520px)").matches) window.scrollTo(0, 0);
   }
 
   function openJob(id, section = "overview", focusTab = true) {
     current = id;
     const job = activeJob();
+    currentCustomer = job.customerId;
     find("[data-job-title]").textContent = job.name;
-    find("[data-job-meta]").textContent = [job.number, job.room].filter(Boolean).join(" · ");
+    find("[data-job-meta]").textContent = [activeCustomer().name, job.number, job.room].filter(Boolean).join(" · ");
     find("[data-job-status]").textContent = job.status;
     find("[data-job-next]").textContent = job.next;
     find("[data-job-next-detail]").textContent = job.detail;
     find("[data-activity-oak]").hidden = id !== "oak";
     find("[data-activity-empty]").hidden = id === "oak";
     find("[data-overview-sketch]").hidden = id !== "oak";
-    renderContact();
+    renderReferences();
+    resetCostForm();
+    renderCosts();
     renderNotes();
     renderOperations();
     renderFiles();
@@ -145,7 +239,7 @@
   }
 
   function renderContact(message = "") {
-    const contact = activeJob().contact;
+    const contact = activeCustomer().contact;
     const entries = Object.entries(contactFields).filter(([key]) => contact[key]);
     const summary = find("[data-contact-summary]");
     const edit = find("[data-contact-action=edit]");
@@ -168,7 +262,7 @@
   function editContact() {
     const editor = find("[data-contact-form]");
     const edit = find("[data-contact-action=edit]");
-    const contact = activeJob().contact;
+    const contact = activeCustomer().contact;
     Object.keys(contactFields).forEach(key => { editor.elements.namedItem(key).value = contact[key] || ""; });
     find("[data-contact-summary]").hidden = true;
     find("[data-contact-empty]").hidden = true;
@@ -228,14 +322,17 @@
     container.replaceChildren(...parts);
   }
 
-  function addOnNames() {
-    return [...new Set(activeJob().template.addons.split("\n").map(name => name.trim()).filter(Boolean))];
+  function addOnNames(project = activeJob()) {
+    return [...new Set(project.template.addons.split("\n").map(name => name.trim()).filter(Boolean))];
   }
 
   function renderQuote() {
     const job = activeJob();
     const quote = activeQuote();
     find("[data-quote-name]").value = quote.name;
+    find("[data-quote-references]").textContent = quoteReference(quote);
+    find("[data-quote-reference-form]").elements.number.value = quote.number;
+    find("[data-quote-reference-status]").textContent = "";
     find("[data-template-name]").textContent = job.template.title;
     find("[data-template-header]").replaceChildren(...[...job.template.header.matchAll(fieldPattern)].map(([, key, label]) => {
       const field = element("label", "", label);
@@ -282,7 +379,7 @@
     const discount = cents(quote.amounts.discount);
     const deposit = cents(quote.amounts.deposit);
     const extras = addOnNames().map(name => ({ name, ...quote.addons.get(name) })).filter(entry => cents(entry.amount) != null);
-    const total = base == null ? null : extras.reduce((sum, entry) => sum + (entry.selected ? cents(entry.amount) : 0), base);
+    const total = selectedQuoteTotal(activeJob(), quote);
     const rows = element("dl");
     const row = (label, value, totalRow = false) => {
       const line = element("div", totalRow ? "amount-row totals" : "amount-row");
@@ -315,8 +412,13 @@
   }
 
   function createQuote(job, name, data = {}) {
-    const id = "quote-" + nextQuoteId++;
+    const id = "quote-" + nextQuoteId;
+    let number;
+    do {
+      number = "Q-" + String(nextQuoteId++).padStart(4, "0");
+    } while (quoteNumberInUse(number));
     job.quotes.set(id, {
+      number, saved: false, workOrder: "",
       name, values: new Map(), amounts: {}, addons: new Map(),
       hasDiscount: false, attachments: new Set(), ...data
     });
@@ -327,7 +429,7 @@
   function renderQuoteList() {
     const rows = [...activeJob().quotes].map(([id, quote]) => {
       const row = element("div", "list-row");
-      row.append(button(quote.name || "Untitled quote", "", { quoteId: id }), element("span", "tag", "Draft"));
+      row.append(button(quote.number + " · " + (quote.name || "Untitled quote"), "", { quoteId: id }), element("span", "tag", quote.workOrder || (quote.saved ? "Saved this session" : "Draft")));
       return row;
     });
     if (!rows.length) rows.push(element("p", "list-empty meta", "No quotes yet. Create a draft for this job."));
@@ -365,7 +467,13 @@
     }
     const content = find("[data-customer-content]");
     content.replaceChildren(element("h2", "", quote.name || job.template.title),
-      element("p", "meta", "Gorkin Glass · Sample quote"), header, scope, ...renderPricing());
+      element("p", "meta", quoteReference(quote)), header, scope, ...renderPricing());
+    find("[data-quote-message]").textContent = "";
+    find("[data-work-order]").disabled = Boolean(job.workOrder || job.paidOn);
+    const email = find("[data-email-quote]");
+    const subject = quote.number + " · " + (quote.name || job.name);
+    const body = scope.textContent + "\n\nQuote total: " + amount(selectedQuoteTotal(job, quote)) + "\n";
+    email.href = "mailto:?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
     if (attachments.children.length) {
       const viewer = element("div", "file-preview");
       viewer.dataset.quoteCustomerViewer = "";
@@ -380,7 +488,7 @@
     const choices = [
       ["Take photo", "mobile-capture", "image/*", true],
       ["Choose photos", "phone-photos", "image/*", false],
-      ["Choose files", "", formats, false]
+      ["Choose files", "", category === "photos" ? "image/*" : formats, false]
     ];
     choices.forEach(([name, deviceClass, accept, capture]) => {
       const input = element("input");
@@ -605,7 +713,7 @@
   }
 
   function sortedAppointments() {
-    return [...appointments].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return [...appointments].sort((a, b) => a.date.localeCompare(b.date) || (a.time || "99:99").localeCompare(b.time || "99:99"));
   }
 
   function renderCalendar() {
@@ -625,14 +733,15 @@
       const list = element("div", "panel list");
       for (const item of dayEntries) {
         const job = jobs.get(item.jobId);
+        const customerName = customers.get(job.customerId).name;
         const action = button("", "calendar-event", { appointment: item.id });
-        action.append(element("span", "", appointmentTime(item.time) + " · " + item.type), element("strong", "", job.name));
+        action.append(element("span", "", appointmentRange(item) + " · " + item.type), element("strong", "", job.name), element("span", "", customerName));
         day.append(action);
 
         const row = element("div", "list-row");
         const details = element("div");
-        details.append(button(job.name, "", { appointment: item.id }), element("span", "meta", item.type));
-        row.append(details, element("span", "money", appointmentTime(item.time)));
+        details.append(button(job.name, "", { appointment: item.id }), element("span", "meta", customerName + " · " + item.type));
+        row.append(details, element("span", "money", appointmentRange(item)));
         list.append(row);
       }
       if (dayEntries.length) {
@@ -661,7 +770,7 @@
       for (const item of filtered) {
         const row = element("li");
         row.append(button(item.type, "doc", { appointment: item.id, appointmentOrigin: selector.includes("order") ? "orders" : "job" }),
-          element("p", "meta", dateFormat.format(parseDay(item.date)) + " · " + appointmentTime(item.time) + (item.notes ? " · " + item.notes : "")));
+          element("p", "meta", dateFormat.format(parseDay(item.date)) + " · " + appointmentRange(item) + (item.notes ? " · " + item.notes : "")));
         list.append(row);
       }
       container.replaceChildren(list);
@@ -672,7 +781,8 @@
     const creating = calendarForm.elements.namedItem("jobId").value === "new";
     find("[data-schedule-new-job]").hidden = !creating;
     calendarForm.elements.namedItem("jobName").required = creating;
-    for (const field of ["jobName", "room"]) calendarForm.elements.namedItem(field).disabled = !creating;
+    calendarForm.elements.namedItem("projectName").required = creating;
+    for (const field of ["jobName", "projectName", "room"]) calendarForm.elements.namedItem(field).disabled = !creating;
   }
 
   function openAppointment(origin, type = "Site visit", id = null) {
@@ -681,14 +791,14 @@
     calendarForm.reset();
     const picker = calendarForm.elements.namedItem("jobId");
     const options = [...jobs].map(([key, job]) => {
-      const option = element("option", "", job.name);
+      const option = element("option", "", customers.get(job.customerId).name + " · " + job.name);
       option.value = key;
       return option;
     });
     if (origin === "calendar") {
-      const create = element("option", "", "Create a new job");
+      const create = element("option", "", "Create a new customer and project");
       create.value = "new";
-      const prompt = element("option", "", "Choose a job");
+      const prompt = element("option", "", "Choose a project");
       prompt.value = "";
       options.unshift(prompt);
       options.push(create);
@@ -700,6 +810,8 @@
     calendarForm.elements.namedItem("type").value = item?.type || type;
     calendarForm.elements.namedItem("date").value = item?.date || dayKey(dayKey(calendarWeek) === dayKey(monday(new Date())) ? new Date() : calendarWeek);
     calendarForm.elements.namedItem("time").value = item?.time || "";
+    calendarForm.elements.namedItem("endTime").value = item?.endTime || "";
+    calendarForm.elements.namedItem("endTime").setCustomValidity("");
     calendarForm.elements.namedItem("notes").value = item?.notes || "";
     find("[data-appointment-title]").textContent = item ? "Edit appointment" : "Add to schedule";
     find("[data-appointment-submit]").textContent = item ? "Update appointment" : "Add appointment";
@@ -718,10 +830,75 @@
     else openJob(jobId, origin === "orders" ? "orders" : "overview");
   }
 
-  function createJob(name, room) {
-    const id = "job-" + nextNumber;
-    addJob(id, { number: "GG-" + String(nextNumber++).padStart(3, "0"), name, room });
+  function createCustomer(name, address = "") {
+    const id = "customer-" + nextCustomer++;
+    customers.set(id, { name, contact: { address }, combined: [] });
     return id;
+  }
+
+  function createProject(customerId, name, room) {
+    const id = "project-" + nextNumber;
+    addJob(id, { number: "GG-" + String(nextNumber++).padStart(3, "0"), customerId, name, room, status: "New project", next: "Add project details" });
+    return id;
+  }
+
+  function quoteNumberInUse(number, except) {
+    return [...jobs.values()].some(project => [...project.quotes.values()].some(quote =>
+      quote !== except && quote.number.toLowerCase() === number.toLowerCase()));
+  }
+
+  function workOrderNumberInUse(number, except) {
+    return [...jobs.values()].some(project =>
+      project !== except && project.workOrder?.toLowerCase() === number.toLowerCase());
+  }
+
+  function quoteReference(quote) {
+    return "Quote # " + quote.number + " · Work order # " + (quote.workOrder || "Not assigned");
+  }
+
+  function renderReferences() {
+    const project = activeJob();
+    const numbers = [...project.quotes.values()].map(quote => quote.number).join(", ");
+    find("[data-project-references]").textContent = "Quote # " + (numbers || "Not assigned") + " · Work order # " + (project.workOrder || "Not assigned");
+    find("[data-order-reference]").textContent = project.workOrder ? "Work order # " + project.workOrder : "";
+    const form = find("[data-work-order-reference-form]");
+    form.hidden = !project.workOrder;
+    find("[data-work-order-reference-help]").hidden = Boolean(project.workOrder);
+    form.elements.number.value = project.workOrder || "";
+    find("[data-work-order-reference-status]").textContent = "";
+  }
+
+  function resetCostForm() {
+    editingCost = null;
+    find("[data-cost-form]").reset();
+    find("[data-cost-submit]").textContent = "Add cost";
+    find("[data-cancel-cost]").hidden = true;
+  }
+
+  function renderCosts() {
+    const costs = activeJob().costs;
+    const groups = new Map();
+    costs.forEach((entry, index) => {
+      if (!groups.has(entry.manufacturer)) groups.set(entry.manufacturer, []);
+      groups.get(entry.manufacturer).push([entry, index]);
+    });
+    const sections = [...groups].map(([manufacturer, lines]) => {
+      const group = element("section", "customer-block");
+      const subtotal = lines.reduce((sum, [entry]) => sum + cents(entry.cost), 0);
+      group.append(element("h3", "", manufacturer + " · " + amount(subtotal)));
+      for (const [entry, index] of lines) {
+        const row = element("div", "list-row");
+        row.append(element("span", "", entry.item + " · " + amount(cents(entry.cost))), button("Edit", "secondary", { editCost: index }));
+        group.append(row);
+      }
+      return group;
+    });
+    find("[data-cost-list]").replaceChildren(...(sections.length ? sections : [element("p", "meta", "No manufacturer costs yet.")]));
+  }
+
+  function appointmentRange(item) {
+    if (!item.time) return "Start time TBD" + (item.endTime ? " · Ends " + appointmentTime(item.endTime) : "");
+    return appointmentTime(item.time) + (item.endTime ? " – " + appointmentTime(item.endTime) : "");
   }
 
   function renderBookTotals() {
@@ -756,6 +933,61 @@
     const data = control.dataset;
     if (data.page) showPage(data.page);
     if (data.job) openJob(data.job);
+    if (data.customer) openCustomer(data.customer);
+    if (data.backToCustomer != null) openCustomer(currentCustomer);
+    if (data.newProject != null) {
+      const projectForm = find("[data-project-form]");
+      projectForm.reset();
+      projectForm.hidden = false;
+      focus(projectForm.elements.namedItem("name"));
+    }
+    if (data.cancelProject != null) {
+      find("[data-project-form]").hidden = true;
+      focus(find("[data-new-project]"));
+    }
+    if (data.demoPayment) {
+      const record = activeCustomer().combined.find(item => item.number === data.demoPayment);
+      if (!record || record.paidOn || record.lines.some(line => jobs.get(line.projectId).paidOn)) return;
+      record.paidOn = dayKey(new Date());
+      for (const line of record.lines) {
+        const project = jobs.get(line.projectId);
+        project.paidOn = record.paidOn;
+        project.status = "Paid";
+      }
+      renderCustomer();
+    }
+    if (data.editCost != null) {
+      editingCost = Number(data.editCost);
+      const costForm = find("[data-cost-form]");
+      for (const [name, value] of Object.entries(activeJob().costs[editingCost])) costForm.elements.namedItem(name).value = value;
+      find("[data-cost-submit]").textContent = "Update cost";
+      find("[data-cancel-cost]").hidden = false;
+      focus(costForm.elements.namedItem("manufacturer"));
+    }
+    if (data.cancelCost != null) resetCostForm();
+    if (data.saveQuote != null) {
+      activeQuote().saved = true;
+      find("[data-quote-message]").textContent = "Quote saved for this session. Refreshing clears demo changes.";
+    }
+    if (data.workOrder != null) {
+      const project = activeJob();
+      const quote = activeQuote();
+      if (project.workOrder || project.paidOn) return;
+      if (selectedQuoteTotal(project, quote) == null) {
+        find("[data-quote-message]").textContent = "Enter a quote price before creating a work order.";
+        return;
+      }
+      let number;
+      do {
+        number = "WO-" + String(nextWorkOrder++).padStart(4, "0");
+      } while (workOrderNumberInUse(number));
+      project.workOrder = quote.workOrder = number;
+      quote.saved = true;
+      project.status = "Ordering";
+      project.next = "Review the work order";
+      project.detail = quoteReference(quote);
+      openJob(current, "orders");
+    }
     if (data.sectionChoice) showSection(data.sectionChoice);
     if (data.quoteMode) showQuoteMode(data.quoteMode);
     if (data.quoteId) {
@@ -816,6 +1048,7 @@
     const quote = activeQuote();
     if (data.field) quote.values.set(data.field, input.value);
     if (data.quoteName != null) quote.name = input.value;
+    if (quote && (data.field || data.amount || data.quoteName != null || data.discountEnabled != null || data.addOnAmount || data.addOnSelected || data.quoteFile)) quote.saved = false;
     if (data.notes != null) {
       job.notes = input.value;
       all("[data-notes]").forEach(other => { if (other !== input) other.value = input.value; });
@@ -864,11 +1097,21 @@
     const incoming = [...input.files];
     input.value = "";
     const result = await Promise.allSettled(incoming.map(inspectFile));
-    const valid = result.flatMap(entry => entry.status === "fulfilled" && entry.value ? [entry.value] : []);
+    const valid = result.flatMap(entry => {
+      if (entry.status !== "fulfilled" || !entry.value) return [];
+      if (category === "photos" && entry.value.kind !== "image") {
+        URL.revokeObjectURL(entry.value.url);
+        return [];
+      }
+      return [entry.value];
+    });
     const files = job.files[category];
     const first = files.length;
     files.push(...valid);
-    if (quote) for (const file of valid) quote.attachments.add(file.id);
+    if (quote && valid.length) {
+      quote.saved = false;
+      for (const file of valid) quote.attachments.add(file.id);
+    }
     if (job !== activeJob()) return;
     renderFiles();
     if (quote && quote === activeQuote()) renderQuoteFiles();
@@ -888,7 +1131,8 @@
   find("[data-contact-form]").addEventListener("submit", event => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    activeJob().contact = Object.fromEntries(Object.keys(contactFields).map(key => [key, values.get(key).trim()]));
+    activeCustomer().contact = Object.fromEntries(Object.keys(contactFields).map(key => [key, values.get(key).trim()]));
+    find("[data-customer-address]").textContent = activeCustomer().contact.address;
     renderContact("Client details updated.");
     focus(find("[data-contact-action=edit]"));
   });
@@ -898,24 +1142,110 @@
     const values = new FormData(event.currentTarget);
     const name = values.get("jobName").trim();
     if (!name) return;
-    const id = createJob(name, values.get("room").trim());
+    const id = createCustomer(name, values.get("address").trim());
     event.currentTarget.reset();
-    openJob(id);
+    openCustomer(id);
   });
 
+  find("[data-project-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const name = values.get("name").trim();
+    if (!name) return;
+    createProject(currentCustomer, name, values.get("room").trim());
+    openCustomer(currentCustomer);
+  });
+
+  find("[data-combine-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const lines = customerProjects().flatMap(([projectId, project]) => {
+      const quote = project.quotes.get(values.get(projectId));
+      if (project.paidOn || !quote) return [];
+      const total = selectedQuoteTotal(project, quote);
+      return total == null ? [] : [{ projectId, projectName: project.name, quoteId: values.get(projectId), total }];
+    });
+    const status = find("[data-combine-status]");
+    status.textContent = "";
+    if (!lines.length) {
+      status.textContent = "Select at least one quote.";
+      return;
+    }
+    const record = { number: "CQ-" + String(nextCombinedQuote++).padStart(4, "0"), total: lines.reduce((sum, line) => sum + line.total, 0), lines };
+    activeCustomer().combined.push(record);
+    renderCombined();
+    status.textContent = record.number + " created for " + amount(record.total) + ".";
+  });
+
+  find("[data-cost-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const entry = Object.fromEntries([...values].map(([key, value]) => [key, value.trim()]));
+    if (!entry.manufacturer || !entry.item || cents(entry.cost) == null) return;
+    const costs = activeJob().costs;
+    if (editingCost == null) costs.push(entry);
+    else costs[editingCost] = entry;
+    resetCostForm();
+    renderCosts();
+  });
+
+  find("[data-quote-reference-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    const number = event.currentTarget.elements.number.value.trim();
+    const quote = activeQuote();
+    const status = find("[data-quote-reference-status]");
+    if (!number || quoteNumberInUse(number, quote)) {
+      status.textContent = number ? "That quote number is already in use." : "Enter a quote number.";
+      return;
+    }
+    quote.number = number;
+    if (quote.workOrder) activeJob().detail = quoteReference(quote);
+    renderReferences();
+    find("[data-quote-references]").textContent = quoteReference(quote);
+    event.currentTarget.elements.number.value = number;
+    status.textContent = "Quote number updated.";
+  });
+
+  find("[data-work-order-reference-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    const number = event.currentTarget.elements.number.value.trim();
+    const project = activeJob();
+    const status = find("[data-work-order-reference-status]");
+    if (!number || workOrderNumberInUse(number, project)) {
+      status.textContent = number ? "That work order number is already in use." : "Enter a work order number.";
+      return;
+    }
+    const quote = [...project.quotes.values()].find(item => item.workOrder === project.workOrder);
+    if (!quote) return;
+    project.workOrder = quote.workOrder = number;
+    project.detail = quoteReference(quote);
+    find("[data-job-next-detail]").textContent = project.detail;
+    renderReferences();
+    status.textContent = "Work order number updated.";
+  });
+
+  const endTime = calendarForm.elements.namedItem("endTime");
+  calendarForm.addEventListener("input", () => endTime.setCustomValidity(""));
   calendarForm.elements.namedItem("jobId").addEventListener("change", calendarJobChoice);
   calendarForm.addEventListener("submit", event => {
     event.preventDefault();
     const values = new FormData(calendarForm);
     const picker = calendarForm.elements.namedItem("jobId");
+    if (values.get("time") && values.get("endTime") && values.get("endTime") <= values.get("time")) {
+      endTime.setCustomValidity("End time must be after start time.");
+      endTime.reportValidity();
+      return;
+    }
     let jobId = picker.value;
     if (jobId === "new") {
       const name = values.get("jobName").trim();
       if (!name) return;
-      jobId = createJob(name, values.get("room").trim());
+      const project = values.get("projectName").trim();
+      if (!project) return;
+      jobId = createProject(createCustomer(name), project, values.get("room").trim());
     }
     if (!jobs.has(jobId)) return;
-    const detail = { jobId, type: values.get("type"), date: values.get("date"), time: values.get("time"), notes: values.get("notes").trim() };
+    const detail = { jobId, type: values.get("type"), date: values.get("date"), time: values.get("time"), endTime: values.get("endTime"), notes: values.get("notes").trim() };
     const existing = appointments.find(item => item.id === appointmentContext.id);
     if (existing) Object.assign(existing, detail);
     else appointments.push({ id: crypto.randomUUID(), ...detail });
@@ -923,5 +1253,5 @@
     finishAppointment();
   });
 
-  openJob(current, "overview", false);
+  openCustomer(currentCustomer);
 })();

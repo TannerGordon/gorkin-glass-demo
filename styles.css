@@ -101,7 +101,6 @@
   #gorkin-preview .quote-output .scope{white-space:pre-wrap}
   #gorkin-preview .clause{white-space:pre-wrap}
   @container gorkin (max-width:690px){
-    #gorkin-preview .shell{grid-template-columns:1fr;min-height:0}
     #gorkin-preview .sidebar{flex-direction:row;align-items:center;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:8px 12px;gap:4px}
     #gorkin-preview .brand{margin:0 auto 0 0;padding:0 8px 0 0}
     #gorkin-preview .sidebar button{font-size:13px;padding:5px 8px}
@@ -174,7 +173,7 @@ body { margin: 0; }
   #gorkin-preview .action, #gorkin-preview .secondary, #gorkin-preview select { min-height: 44px; }
 }
 @container gorkin (max-width: 840px) {
-  #gorkin-preview .shell { grid-template-columns:1fr; }
+  #gorkin-preview .shell { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
   #gorkin-preview .sidebar { flex-direction:row; align-items:center; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; gap:5px; }
   #gorkin-preview .brand { margin:0 auto 0 0; padding:0 8px 0 0; }
   #gorkin-preview .sidebar button { font-size:13px; padding:5px 8px; }
@@ -205,4 +204,19 @@ body { margin: 0; }
 @media print {
   #gorkin-preview .quote-output .attachment-links button { color: #182738; padding: 1px 0; }
   #gorkin-preview .file-preview iframe, #gorkin-preview .file-preview a { display: none; }
+}
+
+#gorkin-preview .customer-block { margin-top: 16px; }
+#gorkin-preview .customer-block > h2 { margin-bottom: 8px; }
+#gorkin-preview .customer-block .list-row .meta { overflow-wrap: anywhere; }
+#gorkin-preview .quote-email { display: inline-block; text-decoration: none; }
+#gorkin-preview [data-combined-list] section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+
+@container gorkin (max-width: 520px) {
+  #gorkin-preview .workspace-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  #gorkin-preview .workspace-heading .job-actions { justify-self: start; }
 }
