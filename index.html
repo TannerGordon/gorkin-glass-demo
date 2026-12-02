@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Gorkin Glass · Workspace Demo</title>
-  <link rel="stylesheet" href="./styles.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=compact-sidebar">
+  <script src="./app.js?v=customer-projects" defer></script>
   <script src="./poop-hours.js" defer></script>
 </head>
 <body>
@@ -25,7 +25,10 @@
       </nav>
       <main id="main-content" tabindex="-1">
         <section data-screen="jobs" hidden>
-          <header class="title-row"><h1>Jobs</h1><button class="action" type="button" data-page="new">New job</button></header>
+          <header class="title-row workspace-heading">
+            <div><h1>Jobs</h1><p class="meta">Customers and job sites</p></div>
+            <div class="job-actions"><button class="action" type="button" data-page="new">New job</button></div>
+          </header>
           <div class="panel list" data-jobs-list></div>
         </section>
         <section data-screen="new" hidden>
@@ -33,27 +36,18 @@
           <header class="title-row"><h1>New job</h1></header>
           <div class="panel settings-form">
             <form data-new-job>
-              <label class="stacked">Job name<input name="jobName" required maxlength="100" placeholder="Project or customer name"></label>
-              <label class="stacked">Room<input name="room" maxlength="100"></label>
+              <label class="stacked">Customer name or address<input name="jobName" required maxlength="100" placeholder="Jamie Bennett"></label>
+              <label class="stacked">Job site address<input name="address" maxlength="250"></label>
               <div class="tools"><button class="action" type="submit">Create job</button></div>
             </form>
           </div>
         </section>
-        <section data-screen="job">
+        <section data-screen="customer" hidden>
           <button class="back" type="button" data-page="jobs">All jobs</button>
-          <header class="title-row">
-            <div><h1 data-job-title>Oak Lane shower</h1><p class="meta" data-job-meta>GG-024 · Second-floor bath</p></div>
-            <div class="job-actions"><span class="tag" data-job-status>Quote draft</span><button class="action" type="button" data-schedule-start="job">Add to schedule</button></div>
+          <header class="title-row workspace-heading">
+            <div><h1 data-customer-title></h1><p class="meta" data-customer-address></p></div>
+            <div class="job-actions"><span class="tag" data-customer-project-count></span><button class="action" type="button" data-new-project>New project</button></div>
           </header>
-          <div class="tabs" role="group" aria-label="Job folder">
-            <button type="button" aria-pressed="true" data-section-choice="overview">Overview</button>
-            <button type="button" aria-pressed="false" data-section-choice="quote">Quotes</button>
-            <button type="button" aria-pressed="false" data-section-choice="drawings">Glass diagrams</button>
-            <button type="button" aria-pressed="false" data-section-choice="documents">Other documents</button>
-            <button type="button" aria-pressed="false" data-section-choice="orders">Orders</button>
-            <button type="button" aria-pressed="false" data-section-choice="books">Bookkeeping</button>
-          </div>
-          <div data-section="overview">
             <section class="panel client-panel" aria-labelledby="gorkin-client-heading">
               <div class="client-heading">
                 <h2 id="gorkin-client-heading">Client details</h2>
@@ -75,6 +69,54 @@
               </form>
               <p class="meta client-status" data-contact-status role="status"></p>
             </section>
+          <form class="panel settings-form customer-block" data-project-form hidden>
+            <h2>New project</h2>
+            <div class="field-grid">
+              <label>Project name<input name="name" required maxlength="100" placeholder="Downstairs shower"></label>
+              <label>Room<input name="room" maxlength="100"></label>
+            </div>
+            <button class="action" type="submit">Create project</button>
+            <button class="secondary" type="button" data-cancel-project>Cancel</button>
+          </form>
+          <section class="customer-block"><h2>Active projects</h2><div class="panel list" data-project-list="active"></div></section>
+          <section class="customer-block"><h2>Completed and paid</h2><div class="panel list" data-project-list="paid"></div></section>
+          <section class="panel customer-block">
+            <h2>Combine quotes</h2>
+            <form data-combine-form>
+              <p class="meta">Choose one quote per project. Combined totals use standard prices before discounts and deposits.</p>
+              <div class="field-grid customer-block" data-combine-options></div>
+              <div class="tools"><button class="action" type="submit">Create combined quote</button></div>
+            </form>
+            <p class="meta" data-combine-status role="status"></p><div data-combined-list></div>
+          </section>
+        </section>
+        <section data-screen="job" hidden>
+          <button class="back" type="button" data-back-to-customer>Back to customer overview</button>
+          <header class="title-row workspace-heading">
+            <div><h1 data-job-title>Oak Lane shower</h1><p class="meta" data-job-meta>GG-024 · Second-floor bath</p></div>
+            <div class="job-actions"><span class="tag" data-job-status>Quote draft</span><button class="action" type="button" data-schedule-start="job">Add to schedule</button></div>
+          </header>
+          <div class="tabs" role="group" aria-label="Job folder">
+            <button type="button" aria-pressed="true" data-section-choice="overview">Overview</button>
+            <button type="button" aria-pressed="false" data-section-choice="quote">Quotes</button>
+            <button type="button" aria-pressed="false" data-section-choice="drawings">Glass diagrams</button>
+            <button type="button" aria-pressed="false" data-section-choice="photos">Jobsite photos</button>
+            <button type="button" aria-pressed="false" data-section-choice="documents">Other documents</button>
+            <button type="button" aria-pressed="false" data-section-choice="orders">Orders</button>
+            <button type="button" aria-pressed="false" data-section-choice="pricing">Pricing</button>
+            <button type="button" aria-pressed="false" data-section-choice="books">Bookkeeping</button>
+          </div>
+          <div data-section="overview">
+            <section class="panel client-panel">
+              <h2>Project references</h2>
+              <p data-project-references class="meta"></p>
+              <p class="meta" data-work-order-reference-help>Create a work order from a quote to edit its number here.</p>
+              <form class="tools" data-work-order-reference-form hidden>
+                <label class="stacked">Work order #<input name="number" required maxlength="40"></label>
+                <button class="secondary" type="submit">Update work order #</button>
+              </form>
+              <p class="meta" data-work-order-reference-status role="status"></p>
+            </section>
             <div class="panels">
             <section class="panel">
               <div class="next">
@@ -94,6 +136,7 @@
               <h2>Job files</h2>
               <button class="diagram-thumb" type="button" data-section-choice="drawings" data-overview-sketch aria-label="Open glass diagrams"><img src="./samples/oak-lane-diagram.png" alt="Dimensioned sample shower diagram"></button>
               <button class="doc" type="button" data-section-choice="drawings"><span data-file-count="drawings">Glass diagrams</span></button>
+              <button class="doc" type="button" data-section-choice="photos"><span data-file-count="photos">Jobsite photos</span></button>
               <button class="doc" type="button" data-section-choice="documents"><span data-file-count="documents">Other documents</span></button>
             </section>
             </div>
@@ -107,6 +150,12 @@
             </div>
             <div data-quote-editor hidden>
               <button class="back" type="button" data-quote-mode="list">All quotes</button>
+              <p class="meta" data-quote-references></p>
+              <form class="tools" data-quote-reference-form>
+                <label class="stacked">Quote #<input name="number" required maxlength="40"></label>
+                <button class="secondary" type="submit">Update quote #</button>
+              </form>
+              <p class="meta" data-quote-reference-status role="status"></p>
               <div class="quote-name"><label class="stacked">Quote name<input data-quote-name maxlength="100"></label></div>
               <div class="panels quote-panels">
                 <section class="panel" aria-label="Editable quote form">
@@ -139,13 +188,17 @@
             </div>
             <section class="panel quote-output" data-quote-customer hidden>
               <button class="back" type="button" data-quote-mode="editor">Back to quote</button>
-              <div data-customer-content></div>
-              <div class="tools"><button class="secondary" type="button" data-print-quote>Print quote preview</button></div>
+              <div data-customer-content></div><p class="meta" data-quote-message role="status"></p>
+              <div class="tools"><button class="secondary" type="button" data-print-quote>Print quote preview</button>
+                <a class="secondary quote-email" data-email-quote>Email quote preview</a>
+                <button class="action" type="button" data-save-quote>Save quote</button>
+                <button class="secondary" type="button" data-work-order>Turn quote into work order</button></div>
             </section>
           </div>
           <div data-section="drawings" hidden>
             <section class="panel" data-file-area="drawings"></section>
           </div>
+          <div data-section="photos" hidden><section class="panel" data-file-area="photos"></section></div>
           <div data-section="documents" hidden>
             <section class="panel" data-file-area="documents"></section>
           </div>
@@ -158,7 +211,22 @@
                 <button class="secondary" type="button" data-schedule-start="orders" data-appointment-type="Install">Schedule install</button>
               </div>
             </section>
-            <section class="panel notes"><h2>Deliveries and installs</h2><div data-order-appointments></div></section>
+            <section class="panel notes"><h2>Deliveries and installs</h2><p class="meta" data-order-reference></p><div data-order-appointments></div></section>
+          </div>
+          <div data-section="pricing" hidden>
+            <section class="panel settings-form"><h2>Manufacturer costs</h2>
+              <p class="meta">Enter costs for this project. Quote prices are entered separately.</p>
+              <div data-cost-list></div>
+              <form data-cost-form class="customer-block">
+                <div class="field-grid">
+                  <label>Manufacturer<input name="manufacturer" required maxlength="100"></label>
+                  <label>Item or charge<input name="item" required maxlength="100"></label>
+                  <label>Cost ($)<input name="cost" type="number" required min="0" max="10000000" step="0.01"></label>
+                </div>
+                <button type="submit" class="action" data-cost-submit>Add cost</button>
+                <button type="button" class="secondary" data-cancel-cost hidden>Cancel edit</button>
+              </form>
+            </section>
           </div>
           <div data-section="books" hidden>
             <div class="panels">
@@ -212,15 +280,17 @@
           <header class="title-row"><h1 data-appointment-title>Add to schedule</h1></header>
           <div class="panel settings-form">
             <form data-appointment-form>
-              <label class="stacked">Job<select name="jobId" required></select></label>
+              <label class="stacked">Project<select name="jobId" required></select></label>
               <div class="field-grid calendar-fields" data-schedule-new-job hidden>
-                <label>New job name<input name="jobName" maxlength="100" disabled></label>
+                <label>Customer or address<input name="jobName" maxlength="100" disabled></label>
+                <label>Project name<input name="projectName" maxlength="100" disabled></label>
                 <label>Room<input name="room" maxlength="100" disabled></label>
               </div>
               <div class="field-grid calendar-fields">
                 <label>Appointment type<select name="type"><option>Site visit</option><option>Final measure</option><option>Install</option><option>Material delivery</option></select></label>
                 <label>Date<input name="date" type="date" required></label>
-                <label>Start time<input name="time" type="time" required></label>
+                <label>Start time<input name="time" type="time" aria-describedby="gorkin-start-time-help"><span class="meta" id="gorkin-start-time-help">Leave blank to show Start time TBD.</span></label>
+                <label>End time<input name="endTime" type="time"></label>
               </div>
               <label class="stacked">Appointment notes<textarea name="notes" rows="3" maxlength="600"></textarea></label>
               <div class="tools">
