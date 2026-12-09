@@ -7,8 +7,10 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Gorkin Glass · Workspace Demo</title>
-  <link rel="stylesheet" href="./styles.css?v=compact-sidebar">
-  <script src="./app.js?v=customer-projects" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=combined-editor">
+  <script src="./estimating.js" defer></script>
+  <script src="./combined-quote.js" defer></script>
+  <script src="./app.js?v=combined-editor" defer></script>
   <script src="./poop-hours.js" defer></script>
 </head>
 <body>
@@ -20,7 +22,7 @@
         <div class="brand"><span class="mark" aria-hidden="true">G</span>Gorkin Glass</div>
         <button type="button" data-page="jobs" aria-current="page">Jobs</button>
         <button type="button" data-page="schedule">Schedule</button>
-        <button type="button" data-settings="company">Settings</button>
+        <button type="button" data-settings>Settings</button>
         <small>Gorkin workspace</small>
       </nav>
       <main id="main-content" tabindex="-1">
@@ -145,30 +147,78 @@
           </div>
           <div data-section="quote" hidden>
             <div data-quote-list>
-              <div class="section-header"><h2>Quotes</h2><div class="job-actions"><button class="secondary" type="button" data-settings="job">Job template settings</button><button class="action" type="button" data-new-quote>New quote</button></div></div>
+              <div class="section-header"><h2>Quotes</h2><button class="action" type="button" data-new-quote>New quote</button></div>
               <div class="panel list" data-quote-rows></div>
             </div>
             <div data-quote-editor hidden>
-              <button class="back" type="button" data-quote-mode="list">All quotes</button>
-              <p class="meta" data-quote-references></p>
-              <form class="tools" data-quote-reference-form>
-                <label class="stacked">Quote #<input name="number" required maxlength="40"></label>
-                <button class="secondary" type="submit">Update quote #</button>
-              </form>
-              <p class="meta" data-quote-reference-status role="status"></p>
+              <div class="section-header quote-editor-controls">
+                <button class="back" type="button" data-quote-mode="list">All quotes</button>
+                <button class="secondary" type="button" data-toggle-combined aria-pressed="false" aria-controls="combined-quote-details">Combined quote editor</button>
+              </div>
+              <p class="meta" data-quote-work-order></p>
+              <div class="quote-name">
+                <label class="stacked">Quote #<input data-quote-number maxlength="40" aria-describedby="quote-number-status"></label>
+                <p class="meta quote-number-status" id="quote-number-status" role="status"></p>
+              </div>
               <div class="quote-name"><label class="stacked">Quote name<input data-quote-name maxlength="100"></label></div>
+              <section class="panel combined-quote-details" id="combined-quote-details" data-combined-details hidden>
+                <h2>Job details</h2>
+                <p class="meta">Glass and hardware details carry into the scope and internal pricing below.</p>
+                <div class="field-grid combined-quote-fields" data-combined-fields></div>
+                <details class="combined-scope-preview">
+                  <summary>Generated scope</summary>
+                  <p class="scope" data-combined-scope-preview></p>
+                </details>
+                <div data-combined-scope-slot></div>
+                <fieldset class="estimate-group combined-measurements">
+                  <legend>Glass measurements</legend>
+                  <label class="stacked">Price glass using<select data-area-mode><option value="manual">Total square feet</option><option value="panels">Individual panels</option></select></label>
+                  <div data-area-manual><label class="stacked">Total glass (sq ft)<input data-glass-area type="number" min="0" max="10000" step="0.001" inputmode="decimal"></label></div>
+                  <div data-area-panels hidden>
+                    <p class="meta">Enter each panel’s width and height in inches, including fixed panels.</p>
+                    <div data-measurement-rows></div>
+                    <div class="tools"><button type="button" class="secondary" data-add-panel>Add glass panel</button></div>
+                    <p class="meta" data-panel-area role="status"></p>
+                  </div>
+                </fieldset>
+              </section>
+              <details class="panel estimate-panel" data-estimate-panel>
+                <summary data-estimate-title>Estimate from quantities</summary>
+                <div class="estimate-body">
+                  <p class="meta" data-estimate-intro>Enter quantities and unit rates to calculate the base quote. Only the selling price and selected options appear on the customer quote.</p>
+                  <div class="tools" data-estimate-sample-tools><button type="button" class="secondary" data-load-estimate>Load fictional example</button></div>
+                  <div data-estimate-groups></div>
+                  <fieldset class="estimate-group">
+                    <legend>Surcharge, markup &amp; tax</legend>
+                    <div class="field-grid">
+                      <label>Glass surcharge (%)<input data-estimate-setting="glassSurcharge" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+                      <label>Markup (%)<input data-estimate-setting="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal"></label>
+                      <label>Apply markup to<select data-estimate-setting="markupBasis"><option value="materials">Materials</option><option value="all">Materials and job costs</option></select></label>
+                      <label>Sales tax (%)<input data-estimate-setting="tax" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+                      <label>Apply tax to<select data-estimate-setting="taxBasis"><option value="subtotal">Selling subtotal and selected add-ons</option><option value="materials">Material costs</option></select></label>
+                    </div>
+                  </fieldset>
+                  <dl class="estimate-totals" data-estimate-totals></dl>
+                  <div class="tools"><button type="button" class="action" data-apply-estimate>Use estimate for quote</button></div>
+                  <p class="meta" role="status" data-estimate-status></p>
+                </div>
+              </details>
               <div class="panels quote-panels">
                 <section class="panel" aria-label="Editable quote form">
-                  <h2 data-template-name></h2>
-                  <div class="field-grid" data-template-header></div>
-                  <span class="field-caption">Tap a blank to enter the job details.</span>
-                  <div class="clause" data-template-copy></div>
-                  <hr class="rule">
-                  <label class="stacked">Total before add-ons ($)<input data-amount="base" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+                  <div data-original-quote-details>
+                    <h2 data-template-name></h2>
+                    <div class="field-grid" data-template-header></div>
+                    <span class="field-caption">Tap a blank to enter the job details.</span>
+                    <div class="clause" data-template-copy></div>
+                    <div data-original-scope-slot><label class="stacked" data-quote-scope-control>Custom scope<textarea data-quote-scope rows="3" maxlength="5000" placeholder="Leave blank to use the generated scope."></textarea></label></div>
+                    <hr class="rule">
+                  </div>
+                  <h2 data-combined-pricing-title hidden>Price and options</h2>
+                  <label class="stacked">Base price before add-ons and tax ($)<input data-amount="base" type="number" min="0" max="10000000" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+                  <p class="meta" data-estimate-source></p>
                   <hr class="rule">
                   <h3>Add-on options</h3>
                   <div data-template-addons></div>
-                  <div class="tools"><button class="secondary" type="button" data-settings="job">Job template settings</button></div>
                 </section>
                 <section class="panel quote-summary">
                   <h2>Customer pricing</h2>
@@ -193,6 +243,7 @@
                 <a class="secondary quote-email" data-email-quote>Email quote preview</a>
                 <button class="action" type="button" data-save-quote>Save quote</button>
                 <button class="secondary" type="button" data-work-order>Turn quote into work order</button></div>
+              <label class="check" data-work-order-discount-option hidden><input type="checkbox" data-work-order-discount>Use the cash or check total for the work order</label>
             </section>
           </div>
           <div data-section="drawings" hidden>
@@ -203,8 +254,24 @@
             <section class="panel" data-file-area="documents"></section>
           </div>
           <div data-section="orders" hidden>
-            <section class="panel settings-form">
-              <h2>Orders</h2>
+            <section class="panel" data-order-workspace>
+              <h2>Order documents</h2>
+              <p class="meta" data-no-work-order>Open a priced quote and choose Turn quote into work order to start.</p>
+              <div data-order-documents hidden>
+                <p class="meta">Review the work order and confirm final quantities before using a purchase order.</p>
+                <div class="tools" data-order-choices aria-label="Order document" role="group">
+                  <button type="button" class="secondary" data-order-kind="customer">Customer work order</button>
+                  <button type="button" class="secondary" data-order-kind="glass">Glass PO</button>
+                  <button type="button" class="secondary" data-order-kind="hardware">Hardware &amp; materials PO</button>
+                </div>
+                <div data-order-editor></div>
+                <article class="order-document" data-order-print></article>
+                <div class="tools"><button type="button" class="action" data-print-order>Print or save PDF</button></div>
+                <p class="meta" role="status" data-order-document-status></p>
+              </div>
+            </section>
+            <section class="panel settings-form notes">
+              <h2>Order tracking</h2>
               <label class="stacked">Order notes<textarea data-order-notes rows="6" maxlength="5000" placeholder="Add supplier, order number, items, or delivery details."></textarea></label>
               <div class="tools">
                 <button class="action" type="button" data-schedule-start="orders" data-appointment-type="Material delivery">Schedule delivery</button>
@@ -249,7 +316,7 @@
         </section>
         <section data-screen="settings" hidden>
           <button class="back" type="button" data-settings-back>Back to jobs</button>
-          <header class="title-row"><div><h1 data-settings-title>Settings</h1><p class="muted" data-settings-description></p></div></header>
+          <header class="title-row"><div><h1>Company quote template</h1><p class="muted">Starting form for new jobs.</p></div></header>
           <section class="panel settings-form">
             <form data-template-settings>
               <label class="stacked">Template name<input name="title" required maxlength="100"></label>

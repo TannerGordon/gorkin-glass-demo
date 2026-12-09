@@ -1,8 +1,12 @@
 (() => {
+  const estimating = window.GorkinEstimating;
+  const combinedQuote = window.GorkinCombinedQuote;
   const root = document.getElementById("gorkin-preview");
   const find = selector => root.querySelector(selector);
   const all = selector => [...root.querySelectorAll(selector)];
   const form = find("[data-template-settings]");
+  const quoteNumberInput = find("[data-quote-number]");
+  const quoteNumberStatus = find("#quote-number-status");
   const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
   const fieldPattern = /\{\{([a-z][a-z0-9-]{0,39})\|([^{}|]+)\}\}/g;
   const fileNames = { drawings: "Glass diagrams", photos: "Jobsite photos", documents: "Other documents" };
@@ -14,13 +18,13 @@
     addons: "Ultra Clear Glass\nShower Guard Permanent Sealant\nRobe Hook (+1 Hole)\nDecorative Handle"
   };
   let current = "oak";
-  let settingsScope = "company";
   let nextNumber = 25;
   const jobs = new Map();
   const customers = new Map();
   let currentCustomer = "bennett";
   let nextCustomer = 1;
   let nextWorkOrder = 1;
+  let orderKind = "customer";
   let nextCombinedQuote = 1;
   let editingCost = null;
   const appointments = [];
@@ -30,8 +34,8 @@
   let appointmentContext = null;
   let nextAttachmentId = 1;
   let nextQuoteId = 1;
+  let quoteEditor = "original";
   let nextTemplateField = 1;
-  let templateReturnMode = "list";
 
   function addJob(id, data) {
     jobs.set(id, {
@@ -150,13 +154,128 @@
     renderCombined();
   }
 
+  function estimateFor(quote, mode) {
+    return mode === "combined" ? quote.combined.estimate : quote.estimate;
+  }
+
+  function estimateResult(quote, mode) {
+    return mode === "combined" ? combinedQuote.calculate(quote.combined) : estimating.calculateEstimate(quote.estimate);
+  }
+
+  function quoteAmounts(project, quote) {
+    const estimate = quote.priceFrom ? estimateResult(quote, quote.priceFrom) : null;
+    const base = estimate ? (estimate.complete ? estimate.subtotal : null) : cents(quote.amounts.base);
+    const options = addOnNames(project).flatMap(name => {
+      const item = quote.addons.get(name);
+      const value = cents(item?.amount);
+      return value == null ? [] : [{ name, value, selected: item.selected }];
+    });
+    const included = options.reduce((sum, item) => sum + (item.selected ? item.value : 0), 0);
+    const tax = estimate?.complete ? estimating.quoteTax(estimate, estimateFor(quote, quote.priceFrom).taxBasis, included) : 0;
+    return { base, options, tax, total: base == null ? null : base + included + tax };
+  }
+
   function selectedQuoteTotal(project, quote) {
-    const base = cents(quote.amounts.base);
-    if (base == null) return null;
-    return addOnNames(project).reduce((sum, name) => {
-        const item = quote.addons.get(name);
-        return sum + (item?.selected ? cents(item.amount) || 0 : 0);
-      }, base);
+    return quoteAmounts(project, quote).total;
+  }
+
+  function moneyRow(label, value, total = false) {
+    const row = element("div", total ? "amount-row totals" : "amount-row");
+    row.append(element("dt", "", label), element("dd", "money", value));
+    return row;
+  }
+
+  function lineInput(label, key, value) {
+    const wrapper = element("label", "", label);
+    const input = element("input");
+    input.dataset.lineKey = key;
+    input.value = value;
+    if (key === "quantity" || key === "rate") {
+      input.type = "number";
+      input.min = "0";
+      input.max = key === "quantity" ? "10000" : "10000000";
+      input.step = key === "quantity" ? "0.001" : "0.01";
+      input.inputMode = "decimal";
+    } else input.maxLength = key === "unit" ? 20 : 140;
+    wrapper.append(input);
+    return wrapper;
+  }
+
+  function editLines(lines, group, combined = false) {
+    const fields = [["Item or charge", "description"], ["Unit", "unit"], ["Qty", "quantity"], ["Rate ($)", "rate"]];
+    return lines.map((entry, index) => {
+      const row = element("div", "estimate-line");
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", "Line " + (index + 1));
+      row.dataset.lineGroup = group;
+      row.dataset.lineIndex = index;
+      for (const [label, key] of fields) {
+        const field = lineInput(label, key, entry[key]);
+        if (combined && entry.shared && (key === "description" || key === "unit" || key === "quantity" && entry.shared !== "handle")) {
+          field.querySelector("input").readOnly = true;
+        }
+        row.append(field);
+      }
+      const total = element("output", "money");
+      total.dataset.lineTotal = "";
+      total.setAttribute("aria-label", "Line total");
+      row.append(total);
+      if (!combined || !entry.shared) row.append(button("Remove", "secondary", { removeLine: group, lineIndex: index }));
+      return row;
+    });
+  }
+
+  function renderEstimate() {
+    const quote = activeQuote();
+    const estimate = estimateFor(quote, quoteEditor);
+    const groups = Object.entries(estimating.categories).map(([key, name]) => {
+      const group = element("fieldset", "estimate-group");
+      group.append(element("legend", "", name), ...editLines(estimate.lines[key], key, quoteEditor === "combined"));
+      group.append(button("Add line", "secondary", { addLine: key, estimateLine: "" }));
+      return group;
+    });
+    find("[data-estimate-groups]").replaceChildren(...groups);
+    all("[data-estimate-setting]").forEach(input => { input.value = estimate[input.dataset.estimateSetting]; });
+    find("[data-estimate-sample-tools]").hidden = quoteEditor === "original" && quote.estimateStarted;
+    updateEstimate();
+  }
+
+  function updateLineOutputs(container, linesByGroup) {
+    container.querySelectorAll("[data-line-group]").forEach(row => {
+      const entry = linesByGroup[row.dataset.lineGroup][Number(row.dataset.lineIndex)];
+      const { entries } = estimating.calculateLines([entry]);
+      for (const input of row.querySelectorAll("input[readonly]")) input.value = entry[input.dataset.lineKey];
+      row.querySelector("[data-line-total]").textContent = entries.length ? amount(entries[0].total) : "—";
+    });
+  }
+
+  function updateEstimate() {
+    const quote = activeQuote();
+    const estimate = estimateFor(quote, quoteEditor);
+    const result = estimateResult(quote, quoteEditor);
+    const activeSource = quote.priceFrom === quoteEditor;
+    const started = quoteEditor === "combined" ? quote.combined.started : quote.estimateStarted;
+    updateLineOutputs(find("[data-estimate-groups]"), estimate.lines);
+    find("[data-estimate-totals]").replaceChildren(
+      moneyRow("Glass fabrication", amount(result.groups.glass.subtotal)),
+      moneyRow("Glass surcharge", amount(result.surcharge)),
+      moneyRow("Hardware & materials", amount(result.groups.hardware.subtotal)),
+      moneyRow("Labor & other job costs", amount(result.groups.labor.subtotal)),
+      moneyRow("Markup", amount(result.markup)),
+      moneyRow("Estimated price before tax and add-ons", amount(result.complete ? result.subtotal : null), true),
+      moneyRow("Estimated tax before add-ons", amount(result.complete ? estimating.quoteTax(result, estimate.taxBasis) : null))
+    );
+    find("[data-apply-estimate]").disabled = !result.complete || activeSource;
+    find("[data-estimate-status]").textContent = result.missingDimensions ? "Finish entering the glass panel measurements to use this estimate."
+      : result.invalidHardwareCount ? "Enter whole numbers for hinges and clamps."
+      : activeSource && result.complete ? "The quote updates as you edit this estimate."
+      : !result.complete && started ? "Enter a valid quantity and rate for each used line. Check the percentage limits." : "";
+    const base = quoteAmounts(activeJob(), quote).base;
+    find('[data-amount="base"]').value = quote.priceFrom ? (base == null ? "" : (base / 100).toFixed(2)) : quote.amounts.base || "";
+    const editorName = quote.priceFrom === "combined" ? "combined" : "original";
+    find("[data-estimate-source]").textContent = quote.priceFrom
+      ? "Using the " + editorName + " editor’s estimate. Edit the base price to switch to manual pricing." : "";
+    updatePrice();
   }
 
   function renderCombined() {
@@ -195,7 +314,7 @@
     const calendarPage = page === "schedule" || page === "appointment" && appointmentContext?.origin === "calendar";
     const navPage = calendarPage ? "schedule" : page === "settings" ? "settings" : "jobs";
     all(".sidebar button").forEach(control => {
-      if (control.dataset.page === navPage || navPage === "settings" && settingsScope === "company" && control.dataset.settings === "company") {
+      if (control.dataset.page === navPage || navPage === "settings" && control.hasAttribute("data-settings")) {
         control.setAttribute("aria-current", "page");
       } else {
         control.removeAttribute("aria-current");
@@ -208,6 +327,7 @@
   }
 
   function openJob(id, section = "overview", focusTab = true) {
+    if (current !== id) orderKind = "customer";
     current = id;
     const job = activeJob();
     currentCustomer = job.customerId;
@@ -235,6 +355,7 @@
       control.setAttribute("aria-pressed", String(control.dataset.sectionChoice === section));
     });
     if (section === "quote") showQuoteMode("list");
+    if (section === "orders") renderOrderEditor();
     if (focusTab) focus(find(".tabs [data-section-choice=" + section + "]"));
   }
 
@@ -322,6 +443,101 @@
     container.replaceChildren(...parts);
   }
 
+  function renderQuoteVariant() {
+    const quote = activeQuote();
+    const combined = quoteEditor === "combined";
+    if (combined && !quote.combined) {
+      quote.combined = combinedQuote.newDraft();
+      const customer = activeCustomer();
+      if (!quote.values.has("customer")) quote.values.set("customer", customer.contact.name || customer.name);
+      if (!quote.values.has("room")) quote.values.set("room", activeJob().room || "");
+      combinedQuote.sync(quote.combined, quote.values);
+    }
+
+    find("[data-toggle-combined]").setAttribute("aria-pressed", String(combined));
+    find("[data-combined-details]").hidden = !combined;
+    find("[data-original-quote-details]").hidden = combined;
+    find("[data-combined-pricing-title]").hidden = !combined;
+    const scopeSlot = combined ? "[data-combined-scope-slot]" : "[data-original-scope-slot]";
+    find(scopeSlot).append(find("[data-quote-scope-control]"));
+
+    if (combined) {
+      const { header, copy } = activeJob().template;
+      const fields = new Map();
+      for (const [, key, label] of (header + "\n" + copy).matchAll(fieldPattern)) {
+        if (!fields.has(key)) fields.set(key, label);
+      }
+      find("[data-combined-fields]").replaceChildren(...[...fields].map(([key, label]) => {
+        const wrapper = element("label", "", label);
+        const input = makeField(key, label, false);
+        if (key === "hinge-count" || key === "clamp-count") input.inputMode = "numeric";
+        wrapper.append(input);
+        return wrapper;
+      }));
+      fillClause(find("[data-combined-scope-preview]"), false);
+      const draft = quote.combined;
+      find("[data-area-mode]").value = draft.areaMode;
+      find("[data-glass-area]").value = draft.squareFeet;
+      renderPanels(draft);
+    } else {
+      find("[data-template-header]").replaceChildren(...[...activeJob().template.header.matchAll(fieldPattern)].map(([, key, label]) => {
+        const field = element("label", "", label);
+        field.append(makeField(key, label, false));
+        return field;
+      }));
+      fillClause(find("[data-template-copy]"), true);
+    }
+
+    find("[data-estimate-title]").textContent = combined ? "Internal pricing" : "Estimate from quantities";
+    find("[data-estimate-intro]").textContent = combined
+      ? "Glass, hinge and clamp quantities come from Job details. Enter rates for the specified materials, then review the base price before applying it."
+      : "Enter quantities and unit rates to calculate the base quote. Only the selling price and selected options appear on the customer quote.";
+    find("[data-load-estimate]").textContent = combined ? "Load fictional rates" : "Load fictional example";
+    find("[data-estimate-panel]").open = combined || quote.estimateStarted;
+    renderEstimate();
+  }
+
+  function renderPanels(draft) {
+    const rows = draft.panels.map(({ width, height }, index) => {
+      const row = element("div", "field-grid combined-panel-row");
+      row.dataset.panelIndex = index;
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", "Glass panel " + (index + 1));
+      const fields = [["Width (in)", "width", width], ["Height (in)", "height", height]];
+      for (const [label, key, value] of fields) {
+        const field = element("label", "", label);
+        const input = element("input");
+        Object.assign(input, { type: "number", min: "0.0001", max: "1200", step: "0.0001", inputMode: "decimal", value });
+        input.dataset.panelSide = key;
+        field.append(input);
+        row.append(field);
+      }
+      const remove = button("Remove", "secondary", { removePanel: index });
+      remove.setAttribute("aria-label", "Remove glass panel " + (index + 1));
+      row.append(remove);
+      return row;
+    });
+    find("[data-measurement-rows]").replaceChildren(...rows);
+    updateAreaPreview(draft);
+  }
+
+  function updateAreaPreview(draft) {
+    const panels = draft.areaMode === "panels";
+    find("[data-area-manual]").hidden = panels;
+    find("[data-area-panels]").hidden = !panels;
+    const area = combinedQuote.panelArea(draft.panels);
+    find("[data-panel-area]").textContent = area == null ? "Enter a width and height for every panel." : area + " sq ft total";
+  }
+
+  function syncCombinedDraft(quote) {
+    combinedQuote.sync(quote.combined, quote.values);
+    if (quoteEditor === "combined") {
+      fillClause(find("[data-combined-scope-preview]"), false);
+      updateAreaPreview(quote.combined);
+    }
+    updateEstimate();
+  }
+
   function addOnNames(project = activeJob()) {
     return [...new Set(project.template.addons.split("\n").map(name => name.trim()).filter(Boolean))];
   }
@@ -330,16 +546,11 @@
     const job = activeJob();
     const quote = activeQuote();
     find("[data-quote-name]").value = quote.name;
-    find("[data-quote-references]").textContent = quoteReference(quote);
-    find("[data-quote-reference-form]").elements.number.value = quote.number;
-    find("[data-quote-reference-status]").textContent = "";
+    find("[data-quote-scope]").value = quote.scope || "";
+    find("[data-quote-work-order]").textContent = "Work order # " + (quote.workOrder || "Not assigned");
+    quoteNumberInput.value = quote.number;
+    quoteNumberStatus.textContent = "";
     find("[data-template-name]").textContent = job.template.title;
-    find("[data-template-header]").replaceChildren(...[...job.template.header.matchAll(fieldPattern)].map(([, key, label]) => {
-      const field = element("label", "", label);
-      field.append(makeField(key, label, false));
-      return field;
-    }));
-    fillClause(find("[data-template-copy]"), true);
     all("[data-amount]").forEach(input => { input.value = quote.amounts[input.dataset.amount] || ""; });
     find("[data-discount-enabled]").checked = quote.hasDiscount;
     find("[data-template-addons]").replaceChildren(...addOnNames().map((name, index) => {
@@ -361,12 +572,12 @@
       wrapper.append(label, input, include);
       return wrapper;
     }));
-    updatePrice();
+    renderQuoteVariant();
     renderQuoteFiles();
   }
 
   function cents(value) {
-    return value && /^\d+(\.\d{0,2})?$/.test(value) && Number(value) <= 10000000 ? Math.round(Number(value) * 100) : null;
+    return estimating.decimal(value, 2, 10000000);
   }
 
   function amount(value) {
@@ -375,11 +586,9 @@
 
   function renderPricing() {
     const quote = activeQuote();
-    const base = cents(quote.amounts.base);
+    const { base, options, tax, total } = quoteAmounts(activeJob(), quote);
     const discount = cents(quote.amounts.discount);
     const deposit = cents(quote.amounts.deposit);
-    const extras = addOnNames().map(name => ({ name, ...quote.addons.get(name) })).filter(entry => cents(entry.amount) != null);
-    const total = selectedQuoteTotal(activeJob(), quote);
     const rows = element("dl");
     const row = (label, value, totalRow = false) => {
       const line = element("div", totalRow ? "amount-row totals" : "amount-row");
@@ -387,7 +596,8 @@
       rows.append(line);
     };
     row("Base price", amount(base));
-    extras.forEach(entry => row(entry.name, (entry.selected ? "+" : "Optional +") + amount(cents(entry.amount))));
+    options.forEach(entry => row(entry.name, (entry.selected ? "+" : "Optional +") + amount(entry.value)));
+    if (tax) row("Sales tax", amount(tax));
     row("Total", amount(total), true);
     if (quote.hasDiscount && discount != null && total != null) {
       if (discount <= total) {
@@ -402,6 +612,9 @@
     if (deposit != null) {
       row("Deposit", amount(deposit));
       row("Balance", amount(total == null || deposit > total ? null : total - deposit));
+      if (quote.hasDiscount && discount > 0 && total != null && discount + deposit <= total) {
+        row("Cash or check balance", amount(total - discount - deposit));
+      }
     }
     return [rows];
   }
@@ -418,7 +631,7 @@
       number = "Q-" + String(nextQuoteId++).padStart(4, "0");
     } while (quoteNumberInUse(number));
     job.quotes.set(id, {
-      number, saved: false, workOrder: "",
+      number, saved: false, workOrder: "", estimate: estimating.newEstimate(), estimateStarted: false, priceFrom: null,
       name, values: new Map(), amounts: {}, addons: new Map(),
       hasDiscount: false, attachments: new Set(), ...data
     });
@@ -447,7 +660,8 @@
     const job = activeJob();
     const quote = activeQuote();
     const scope = element("p", "scope");
-    fillClause(scope, false);
+    if (quote.scope?.trim()) scope.textContent = quote.scope.trim();
+    else fillClause(scope, false);
     const header = element("dl");
     for (const [, key, label] of job.template.header.matchAll(fieldPattern)) {
       const value = quote.values.get(key);
@@ -470,6 +684,11 @@
       element("p", "meta", quoteReference(quote)), header, scope, ...renderPricing());
     find("[data-quote-message]").textContent = "";
     find("[data-work-order]").disabled = Boolean(job.workOrder || job.paidOn);
+    const total = selectedQuoteTotal(job, quote);
+    const discount = cents(quote.amounts.discount);
+    find("[data-work-order-discount-option]").hidden = Boolean(job.workOrder || job.paidOn) ||
+      !quote.hasDiscount || discount == null || total == null || discount > total;
+    find("[data-work-order-discount]").checked = false;
     const email = find("[data-email-quote]");
     const subject = quote.number + " · " + (quote.name || job.name);
     const body = scope.textContent + "\n\nQuote total: " + amount(selectedQuoteTotal(job, quote)) + "\n";
@@ -670,14 +889,8 @@
     find("[data-template-example]").textContent = packTemplate().copy.replace(fieldPattern, (_, key, label) => "[" + label + "]");
   }
 
-  function openSettings(scope, returnMode) {
-    settingsScope = scope;
-    templateReturnMode = returnMode;
-    const company = scope === "company";
-    const template = company ? defaults : activeJob().template;
-    find("[data-settings-title]").textContent = company ? "Company quote template" : "Job template settings";
-    find("[data-settings-description]").textContent = company ? "Starting form for new jobs." : "Quote form for " + activeJob().name + ".";
-    find("[data-settings-back]").textContent = company ? "Back to jobs" : "Back to quotes";
+  function openSettings() {
+    const template = defaults;
     find("[data-settings-state]").textContent = "";
     form.elements.namedItem("title").value = template.title;
     all("[data-template-rows]").forEach(rows => rows.replaceChildren());
@@ -920,6 +1133,196 @@
     }));
   }
 
+  const orderKindLabels = { glass: "Glass purchase order", hardware: "Hardware & materials purchase order" };
+
+  function createOrderRecord(project, quote) {
+    const pricing = quoteAmounts(project, quote);
+    const discount = cents(quote.amounts.discount);
+    const useDiscount = quote.hasDiscount && discount != null && discount <= pricing.total &&
+      find("[data-work-order-discount]").checked;
+    const total = pricing.total - (useDiscount ? discount : 0);
+    const clause = element("p");
+    if (quote.scope?.trim()) clause.textContent = quote.scope.trim();
+    else fillClause(clause, false);
+    const customer = activeCustomer();
+    const deposit = cents(quote.amounts.deposit);
+    const date = dayKey(new Date());
+    const estimate = estimateFor(quote, quote.priceFrom || quoteEditor);
+    const purchaseOrders = Object.fromEntries(Object.keys(orderKindLabels).map(kind => [kind, {
+      number: project.workOrder + (kind === "glass" ? "-G" : "-H"),
+      supplier: "", attention: "", buyer: "", date, required: "", notes: "",
+      surcharge: kind === "glass" ? estimate.glassSurcharge : "",
+      lines: structuredClone(estimate.lines[kind].filter(entry => entry.quantity && Number(entry.quantity) !== 0))
+    }]));
+    return {
+      quoteId: project.quoteId, quoteName: quote.name || project.template.title, scope: clause.textContent,
+      customer: customer.contact.name || customer.name, site: customer.contact.address || "",
+      phone: customer.contact.phone || "", date, pricing,
+      discount: useDiscount ? discount : 0, total, deposit: deposit != null && deposit <= total ? deposit : null,
+      attachments: [...quote.attachments], terms: "", notes: "", coordinator: "", technician: "",
+      paid: "", purchaseOrders
+    };
+  }
+
+  function orderField(label, key, currentValue, type = "text") {
+    const field = element("label", "", label);
+    const control = element(type === "textarea" ? "textarea" : "input");
+    if (type === "textarea") {
+      field.className = "order-field-wide";
+      control.rows = 3;
+      control.maxLength = 2500;
+    } else {
+      control.type = type;
+      control.maxLength = 120;
+    }
+    if (type === "number") {
+      control.min = "0";
+      control.max = key === "surcharge" ? "100" : "10000000";
+      control.step = "0.01";
+      control.inputMode = "decimal";
+    }
+    control.value = currentValue;
+    control.dataset.orderField = key;
+    field.append(control);
+    return field;
+  }
+
+  function renderOrderEditor() {
+    const project = activeJob();
+    const record = project.orderRecord;
+    find("[data-no-work-order]").hidden = Boolean(record);
+    find("[data-order-documents]").hidden = !record;
+    if (!record) return;
+    all("[data-order-kind]").forEach(control => {
+      control.setAttribute("aria-pressed", String(control.dataset.orderKind === orderKind));
+    });
+    const isCustomer = orderKind === "customer";
+    const data = isCustomer ? record : record.purchaseOrders[orderKind];
+    const fields = isCustomer ? [
+      ["Office contact", "coordinator"], ["Technician or crew", "technician"],
+      ["Payments received ($)", "paid", "number"], ["Terms", "terms", "textarea"],
+      ["Customer notes", "notes", "textarea"]
+    ] : [
+      ["PO number or name", "number"], ["Supplier", "supplier"], ["Attention", "attention"],
+      ["Buyer", "buyer"], ["Order date", "date", "date"], ["Date required", "required", "date"],
+      ["Surcharge (%)", "surcharge", "number"], ["Fabrication, finish or shipping notes", "notes", "textarea"]
+    ];
+    const editor = find("[data-order-editor]");
+    const grid = element("div", "field-grid order-fields");
+    grid.append(...fields.map(([label, key, type]) => orderField(label, key, data[key], type)));
+    editor.replaceChildren(grid);
+    if (!isCustomer) {
+      const section = element("fieldset", "estimate-group");
+      section.append(element("legend", "", "Purchase order items"), ...editLines(data.lines, "purchase"));
+      section.append(button("Add line", "secondary", { addLine: "purchase" }));
+      editor.append(section);
+    }
+    renderOrderPreview();
+  }
+
+  function orderChart(rows) {
+    const list = element("dl", "order-metadata");
+    for (const [label, value] of rows) {
+      if (!value) continue;
+      const pair = element("div");
+      pair.append(element("dt", "meta", label), element("dd", "", value));
+      list.append(pair);
+    }
+    return list;
+  }
+
+  function orderDate(date) {
+    return date ? dateFormat.format(parseDay(date)) + ", " + parseDay(date).getFullYear() : "";
+  }
+
+  function orderLines(items) {
+    const table = element("table", "order-lines");
+    const header = element("thead");
+    const titles = element("tr");
+    for (const label of ["Description", "Quantity", "Unit rate", "Total"]) {
+      const heading = element("th", "", label);
+      heading.scope = "col";
+      titles.append(heading);
+    }
+    header.append(titles);
+    const body = element("tbody");
+    for (const [description, quantity, rate, total] of items) {
+      const row = element("tr");
+      row.append(element("td", "", description), element("td", "", quantity),
+        element("td", "money", rate), element("td", "money", amount(total)));
+      body.append(row);
+    }
+    table.append(header, body);
+    return table;
+  }
+
+  function customerWorkOrder(project, record) {
+    const quote = project.quotes.get(record.quoteId);
+    const install = appointments.filter(item => item.jobId === current && item.type === "Install")
+      .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+    const upcoming = install.find(item => item.date >= dayKey(new Date())) || install.at(-1);
+    const summary = orderChart([
+      ["Work order", project.workOrder], ["Quote", quote.number], ["Created", orderDate(record.date)],
+      ["Sold to", record.customer], ["Job site", record.site], ["Phone", record.phone],
+      ["Scheduled install", upcoming ? orderDate(upcoming.date) + " · " + appointmentRange(upcoming) : "To be scheduled"],
+      ["Office contact", record.coordinator], ["Technician or crew", record.technician]
+    ]);
+    const items = [[record.quoteName + "\n" + record.scope, "1", "", record.pricing.base]];
+    for (const item of record.pricing.options.filter(option => option.selected)) items.push([item.name, "1", "", item.value]);
+    const paid = cents(record.paid);
+    const valid = record.paid === "" || paid != null && paid <= record.total;
+    const totals = element("dl", "order-totals");
+    if (record.discount) totals.append(moneyRow("Cash or check discount", "−" + amount(record.discount)));
+    totals.append(moneyRow("Tax", amount(record.pricing.tax)), moneyRow("Order total", amount(record.total), true));
+    if (record.deposit != null) totals.append(moneyRow("Deposit required", amount(record.deposit)));
+    totals.append(moneyRow("Payments received", valid ? amount(paid || 0) : "—"),
+      moneyRow("Balance", valid ? amount(record.total - (paid || 0)) : "—", true));
+    const content = [element("h2", "", "Customer work order"), summary, orderLines(items), totals];
+    for (const [label, value] of [["Customer notes", record.notes], ["Terms", record.terms]]) {
+      if (value) content.push(element("h3", "", label), element("p", "scope", value));
+    }
+    const attached = Object.values(project.files).flat().filter(file => record.attachments.includes(file.id));
+    if (attached.length) {
+      const list = element("ul");
+      for (const file of attached) list.append(element("li", "", file.name));
+      content.push(element("h3", "", "Referenced attachments"), list);
+    }
+    content.push(element("p", "order-signature", "Completion signature _____________________    Date __________"));
+    return { content, error: valid ? "" : "Enter payments received no greater than the work order total." };
+  }
+
+  function supplierPurchaseOrder(project, order) {
+    const result = estimating.calculateLines(order.lines);
+    const rate = estimating.decimal(order.surcharge || "0", 2, 100);
+    const surcharge = estimating.percent(result.subtotal, rate);
+    const items = result.entries.map(item => [item.description, [item.quantity, item.unit].filter(Boolean).join(" "), amount(estimating.decimal(item.rate, 2, 10000000)), item.total]);
+    const summary = orderChart([
+      ["PO number or name", order.number], ["Work order", project.workOrder], ["Project", project.name],
+      ["Supplier", order.supplier], ["Attention", order.attention], ["Buyer", order.buyer],
+      ["Order date", orderDate(order.date)], ["Date required", orderDate(order.required)]
+    ]);
+    const totals = element("dl", "order-totals");
+    totals.append(moneyRow("Subtotal", amount(result.subtotal)), moneyRow("Surcharge", amount(surcharge)),
+      moneyRow("Total", amount(result.subtotal + surcharge), true));
+    const content = [element("h2", "", orderKindLabels[orderKind]), summary, orderLines(items), totals];
+    if (order.notes) content.push(element("h3", "", "Order notes"), element("p", "scope", order.notes));
+    content.push(element("p", "order-signature", "Authorized signature _____________________    Date __________"));
+    const error = result.incomplete || rate == null ? "Check the item quantities, rates and surcharge."
+      : !result.entries.length || !order.supplier.trim() || !order.number.trim() ? "Enter a supplier, a PO number or name, and at least one item before printing." : "";
+    return { content, error };
+  }
+
+  function renderOrderPreview() {
+    const project = activeJob();
+    const record = project.orderRecord;
+    const order = record.purchaseOrders[orderKind];
+    if (order) updateLineOutputs(find("[data-order-editor]"), { purchase: order.lines });
+    const { content, error } = order ? supplierPurchaseOrder(project, order) : customerWorkOrder(project, record);
+    find("[data-order-print]").replaceChildren(element("p", "order-brand", "Gorkin Glass Company"), ...content);
+    find("[data-order-document-status]").textContent = error;
+    find("[data-print-order]").disabled = Boolean(error);
+  }
+
   function renderOperations() {
     find("[data-order-notes]").value = activeJob().orderNotes;
     all("[data-books]").forEach(input => { input.value = activeJob().books[input.dataset.books] || ""; });
@@ -977,12 +1380,19 @@
         find("[data-quote-message]").textContent = "Enter a quote price before creating a work order.";
         return;
       }
+      const total = selectedQuoteTotal(project, quote) - (find("[data-work-order-discount]").checked ? cents(quote.amounts.discount) : 0);
+      if (cents(quote.amounts.deposit) > total) {
+        find("[data-quote-message]").textContent = "The deposit is higher than the selected work order total.";
+        return;
+      }
       let number;
       do {
         number = "WO-" + String(nextWorkOrder++).padStart(4, "0");
       } while (workOrderNumberInUse(number));
       project.workOrder = quote.workOrder = number;
       quote.saved = true;
+      project.orderRecord = createOrderRecord(project, quote);
+      orderKind = "customer";
       project.status = "Ordering";
       project.next = "Review the work order";
       project.detail = quoteReference(quote);
@@ -1001,20 +1411,14 @@
       showQuoteMode("editor");
       focus(find("[data-quote-name]"));
     }
-    if (data.settings) openSettings(data.settings, control.closest("[data-quote-editor]") ? "editor" : "list");
+    if (data.settings != null) openSettings();
     if (data.contactAction === "edit") editContact();
     if (data.contactAction === "cancel") {
       renderContact();
       focus(find("[data-contact-action=edit]"));
     }
     if (data.fileCategory) openFile(data.fileCategory, Number(data.fileIndex), data.quoteViewer);
-    if (data.settingsBack != null) {
-      if (settingsScope === "company") showPage("jobs");
-      else {
-        openJob(current, "quote");
-        showQuoteMode(templateReturnMode);
-      }
-    }
+    if (data.settingsBack != null) showPage("jobs");
     if (data.addTemplateRow) {
       focus(addTemplateRow(data.addTemplateRow));
       updateTemplateExample();
@@ -1039,16 +1443,106 @@
       if (index >= 0) appointments.splice(index, 1);
       finishAppointment();
     }
-    if (data.printQuote != null) window.print();
+    if (data.printQuote != null || data.printOrder != null) {
+      window.print();
+    }
+    if (data.orderKind) {
+      orderKind = data.orderKind;
+      renderOrderEditor();
+    }
+    if (data.toggleCombined != null) {
+      quoteEditor = quoteEditor === "combined" ? "original" : "combined";
+      renderQuoteVariant();
+    }
+    if (data.addPanel != null || data.removePanel != null) {
+      const quote = activeQuote();
+      const panels = quote.combined.panels;
+      const index = data.addPanel != null ? panels.length : Number(data.removePanel);
+      if (data.addPanel != null) panels.push({ width: "", height: "" });
+      else panels.splice(index, 1);
+      quote.combined.started = true;
+      quote.saved = false;
+      renderPanels(quote.combined);
+      syncCombinedDraft(quote);
+      focus(find('[data-panel-index="' + Math.min(index, panels.length - 1) + '"] input') || find("[data-add-panel]"));
+    }
+    if (data.loadEstimate != null) {
+      const quote = activeQuote();
+      if (quoteEditor === "combined") combinedQuote.loadFictionalRates(quote.combined);
+      else if (!quote.estimateStarted) {
+        quote.estimate = estimating.newEstimate(true);
+        quote.estimateStarted = true;
+      }
+      quote.saved = false;
+      renderEstimate();
+      focus(find("[data-estimate-groups] input:not([readonly])"));
+    }
+    if (data.applyEstimate != null) {
+      const quote = activeQuote();
+      if (!estimateResult(quote, quoteEditor).complete) return;
+      quote.priceFrom = quoteEditor;
+      quote.saved = false;
+      updateEstimate();
+      focus(find('[data-amount="base"]'));
+    }
+    const group = data.addLine || data.removeLine;
+    if (group) {
+      const quote = activeQuote();
+      const purchase = group === "purchase";
+      const lines = purchase ? activeJob().orderRecord.purchaseOrders[orderKind].lines : estimateFor(quote, quoteEditor).lines[group];
+      const index = data.addLine ? lines.length : Number(data.lineIndex);
+      if (data.addLine) lines.push(estimating.line());
+      else lines.splice(index, 1);
+      if (purchase) renderOrderEditor();
+      else {
+        if (quoteEditor === "combined") quote.combined.started = true;
+        else quote.estimateStarted = true;
+        quote.saved = false;
+        renderEstimate();
+      }
+      const nextIndex = Math.min(index, lines.length - 1);
+      focus(find('[data-line-group="' + group + '"][data-line-index="' + nextIndex + '"] input') ||
+        find('[data-add-line="' + group + '"]'));
+    }
   });
+
+  window.addEventListener("beforeprint", () => {
+    const orders = find('[data-section="orders"]');
+    if (!orders.hidden && !find('[data-screen="job"]').hidden &&
+      !find("[data-order-documents]").hidden && !find("[data-print-order]").disabled) {
+      document.body.dataset.printDocument = "order";
+    }
+  });
+  window.addEventListener("afterprint", () => { delete document.body.dataset.printDocument; });
 
   root.addEventListener("input", ({ target: input }) => {
     const data = input.dataset;
     const job = activeJob();
     const quote = activeQuote();
-    if (data.field) quote.values.set(data.field, input.value);
+    if (data.field) {
+      quote.values.set(data.field, input.value);
+      if (quote.combined) syncCombinedDraft(quote);
+    }
+    if (data.areaMode != null || data.glassArea != null || data.panelSide) {
+      const draft = quote.combined;
+      if (data.areaMode != null) {
+        draft.areaMode = input.value;
+        if (draft.areaMode === "panels" && !draft.panels.length) {
+          draft.panels.push({ width: "", height: "" });
+          renderPanels(draft);
+        }
+      } else if (data.glassArea != null) draft.squareFeet = input.value;
+      else {
+        const panel = draft.panels[Number(input.closest("[data-panel-index]").dataset.panelIndex)];
+        panel[data.panelSide] = input.value;
+      }
+      draft.started = true;
+      quote.saved = false;
+      syncCombinedDraft(quote);
+    }
     if (data.quoteName != null) quote.name = input.value;
-    if (quote && (data.field || data.amount || data.quoteName != null || data.discountEnabled != null || data.addOnAmount || data.addOnSelected || data.quoteFile)) quote.saved = false;
+    if (data.quoteScope != null) quote.scope = input.value;
+    if (quote && (data.field || data.amount || data.quoteName != null || data.quoteScope != null || data.discountEnabled != null || data.addOnAmount || data.addOnSelected || data.quoteFile)) quote.saved = false;
     if (data.notes != null) {
       job.notes = input.value;
       all("[data-notes]").forEach(other => { if (other !== input) other.value = input.value; });
@@ -1058,7 +1552,35 @@
       job.books[data.books] = input.value;
       renderBookTotals();
     }
-    if (data.amount) quote.amounts[data.amount] = input.value;
+    if (data.amount) {
+      quote.amounts[data.amount] = input.value;
+      if (data.amount === "base" && quote.priceFrom) {
+        quote.priceFrom = null;
+        updateEstimate();
+      }
+    }
+    if (data.orderField) {
+      const record = job.orderRecord;
+      const order = record.purchaseOrders[orderKind] || record;
+      order[data.orderField] = input.value;
+      renderOrderPreview();
+    }
+    const lineRow = data.lineKey && input.closest("[data-line-group]");
+    if (lineRow?.dataset.lineGroup === "purchase") {
+      job.orderRecord.purchaseOrders[orderKind].lines[Number(lineRow.dataset.lineIndex)][data.lineKey] = input.value;
+      renderOrderPreview();
+    } else if (lineRow || data.estimateSetting) {
+      const estimate = estimateFor(quote, quoteEditor);
+      if (lineRow) estimate.lines[lineRow.dataset.lineGroup][Number(lineRow.dataset.lineIndex)][data.lineKey] = input.value;
+      else estimate[data.estimateSetting] = input.value;
+      if (quoteEditor === "combined") quote.combined.started = true;
+      else {
+        quote.estimateStarted = true;
+        find("[data-estimate-sample-tools]").hidden = true;
+      }
+      quote.saved = false;
+      updateEstimate();
+    }
     if (data.discountEnabled != null) quote.hasDiscount = input.checked;
     const addOn = data.addOnAmount || data.addOnSelected;
     if (addOn) {
@@ -1083,9 +1605,8 @@
       status.textContent = "Enter a template name and quote wording.";
       return;
     }
-    if (settingsScope === "company") defaults = template;
-    else activeJob().template = template;
-    status.textContent = settingsScope === "company" ? "Applied to new jobs for this session." : "Applied to this job.";
+    defaults = template;
+    status.textContent = "Applied to new jobs for this session.";
   });
 
   root.addEventListener("change", async ({ target: input }) => {
@@ -1189,21 +1710,32 @@
     renderCosts();
   });
 
-  find("[data-quote-reference-form]").addEventListener("submit", event => {
-    event.preventDefault();
-    const number = event.currentTarget.elements.number.value.trim();
+  quoteNumberInput.addEventListener("input", () => { quoteNumberStatus.textContent = ""; });
+
+  quoteNumberInput.addEventListener("blur", () => {
     const quote = activeQuote();
-    const status = find("[data-quote-reference-status]");
+    const project = activeJob();
+    const number = quoteNumberInput.value.trim();
+    quoteNumberInput.value = quote.number;
+    if (number === quote.number) return;
     if (!number || quoteNumberInUse(number, quote)) {
-      status.textContent = number ? "That quote number is already in use." : "Enter a quote number.";
+      quoteNumberStatus.textContent = number ? "Duplicate number. Previous number kept." : "Enter a quote number. Previous number kept.";
       return;
     }
     quote.number = number;
-    if (quote.workOrder) activeJob().detail = quoteReference(quote);
+    quoteNumberInput.value = number;
+    if (quote.workOrder) {
+      project.detail = quoteReference(quote);
+      find("[data-job-next-detail]").textContent = project.detail;
+    }
     renderReferences();
-    find("[data-quote-references]").textContent = quoteReference(quote);
-    event.currentTarget.elements.number.value = number;
-    status.textContent = "Quote number updated.";
+    quoteNumberStatus.textContent = "Quote number saved for this session.";
+  });
+
+  quoteNumberInput.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    quoteNumberInput.blur();
   });
 
   find("[data-work-order-reference-form]").addEventListener("submit", event => {
@@ -1217,6 +1749,10 @@
     }
     const quote = [...project.quotes.values()].find(item => item.workOrder === project.workOrder);
     if (!quote) return;
+    for (const [kind, suffix] of [["glass", "-G"], ["hardware", "-H"]]) {
+      const po = project.orderRecord?.purchaseOrders[kind];
+      if (po?.number === project.workOrder + suffix) po.number = number + suffix;
+    }
     project.workOrder = quote.workOrder = number;
     project.detail = quoteReference(quote);
     find("[data-job-next-detail]").textContent = project.detail;

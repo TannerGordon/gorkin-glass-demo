@@ -137,6 +137,7 @@ body { margin: 0; }
 #gorkin-preview .section-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
 #gorkin-preview .title-row h1 { overflow-wrap: anywhere; }
 #gorkin-preview .quote-name { max-width: 430px; margin: 0 0 13px; }
+#gorkin-preview .quote-number-status { min-height: 1.5em; }
 #gorkin-preview .quote-summary .stacked, #gorkin-preview .settings-form .stacked + .stacked { margin-bottom: 9px; }
 #gorkin-preview .quote-files { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; margin-top: 13px; }
 #gorkin-preview .quote-file-category { min-width: 0; }
@@ -219,4 +220,75 @@ body { margin: 0; }
     row-gap: 8px;
   }
   #gorkin-preview .workspace-heading .job-actions { justify-self: start; }
+}
+
+#gorkin-preview .estimate-panel { margin: 0 0 16px; }
+#gorkin-preview .estimate-panel summary { cursor: pointer; color: var(--green); font-weight: 650; }
+#gorkin-preview .estimate-body { margin-top: 14px; }
+#gorkin-preview .estimate-group { min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px 12px; margin: 16px 0; }
+#gorkin-preview .estimate-group legend { padding: 0 5px; font-weight: 650; }
+#gorkin-preview .estimate-line { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, .6fr) minmax(0, .6fr) minmax(0, .85fr) minmax(5ch, auto) auto; align-items: end; gap: 8px; padding: 8px 0; }
+#gorkin-preview .estimate-line + .estimate-line { border-top: 1px solid var(--line); }
+#gorkin-preview .estimate-line label { display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--sub); }
+#gorkin-preview .estimate-line input { width: 100%; min-width: 0; }
+#gorkin-preview .estimate-line output { align-self: center; text-align: right; color: var(--ink); font-weight: 650; }
+#gorkin-preview .estimate-line .secondary { min-height: 39px; }
+#gorkin-preview .estimate-totals { max-width: 480px; margin-left: auto; }
+#gorkin-preview [data-estimate-status]:empty, #gorkin-preview [data-estimate-source]:empty, #gorkin-preview [data-order-document-status]:empty { display: none; }
+#gorkin-preview .order-fields { margin-top: 16px; align-items: start; }
+#gorkin-preview .order-field-wide { grid-column: 1 / -1; }
+#gorkin-preview [data-order-kind][aria-pressed=true] { background: var(--mint); border-color: var(--green); }
+#gorkin-preview [data-print-order]:disabled, #gorkin-preview [data-apply-estimate]:disabled { opacity: .55; cursor: default; }
+#gorkin-preview .order-document { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 15px; }
+#gorkin-preview .order-document .order-brand { margin-bottom: 2px; color: var(--green); font-weight: 650; }
+#gorkin-preview .order-document h2 { font-size: 23px; }
+#gorkin-preview .order-document h3 { margin-top: 12px; }
+#gorkin-preview .order-document p, #gorkin-preview .order-document dd { overflow-wrap: anywhere; }
+#gorkin-preview .order-document .scope { white-space: pre-wrap; }
+#gorkin-preview .order-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 20px; margin: 14px 0; }
+#gorkin-preview .order-metadata dd { margin: 1px 0 0; }
+#gorkin-preview .order-lines { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+#gorkin-preview .order-lines th { background: var(--base); text-align: left; font-size: 12px; }
+#gorkin-preview .order-lines th, #gorkin-preview .order-lines td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+#gorkin-preview .order-lines th:first-child { width: 53%; }
+#gorkin-preview .order-lines td:first-child { white-space: pre-wrap; }
+#gorkin-preview .order-lines th:nth-child(n+3), #gorkin-preview .order-lines td:nth-child(n+3) { text-align: right; }
+#gorkin-preview .order-lines td.money { white-space: normal; }
+#gorkin-preview .order-totals { margin: 12px 0 18px auto; max-width: 360px; }
+#gorkin-preview .order-document .order-signature { margin-top: 20px; }
+
+@container gorkin (max-width: 860px) {
+  #gorkin-preview .estimate-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #gorkin-preview .estimate-line output { justify-self: start; }
+  #gorkin-preview .estimate-line .secondary { justify-self: end; }
+}
+
+@media print {
+  body[data-print-document="order"] #gorkin-preview [data-section="orders"] > :not([data-order-workspace]),
+  body[data-print-document="order"] #gorkin-preview [data-order-workspace] > :not([data-order-documents]),
+  body[data-print-document="order"] #gorkin-preview [data-order-documents] > :not([data-order-print]) { display: none !important; }
+  body[data-print-document="order"] #gorkin-preview [data-order-workspace],
+  body[data-print-document="order"] #gorkin-preview .order-document { margin: 0; padding: 0; border: 0; }
+  body[data-print-document="order"] #gorkin-preview .order-lines tr,
+  body[data-print-document="order"] #gorkin-preview .order-totals { break-inside: avoid; }
+  #gorkin-preview [data-quote-message], #gorkin-preview [data-work-order-discount-option] { display: none !important; }
+}
+
+#gorkin-preview [data-original-quote-details] > h2 { margin-bottom: 12px; }
+#gorkin-preview .quote-editor-controls .back { margin: 0; }
+#gorkin-preview [data-toggle-combined][aria-pressed="true"] { background: var(--mint); border-color: var(--green); }
+#gorkin-preview .combined-quote-details { margin-bottom: 16px; }
+#gorkin-preview .combined-quote-fields { margin-top: 14px; }
+#gorkin-preview .combined-scope-preview { margin: 0 0 12px; }
+#gorkin-preview .combined-scope-preview summary { cursor: pointer; color: var(--green); font-weight: 650; }
+#gorkin-preview .combined-scope-preview .scope { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#gorkin-preview .combined-measurements { margin-bottom: 0; }
+#gorkin-preview .combined-measurements .stacked { max-width: 300px; margin-bottom: 9px; }
+#gorkin-preview .combined-panel-row { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; margin: 8px 0; }
+#gorkin-preview .combined-panel-row input { width: 100%; min-width: 0; }
+#gorkin-preview .estimate-line input[readonly] { background: var(--base); }
+
+@container gorkin (max-width: 520px) {
+  #gorkin-preview .combined-panel-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #gorkin-preview .combined-panel-row button { grid-column: 2; justify-self: end; }
 }
