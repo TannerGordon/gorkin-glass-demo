@@ -67,12 +67,17 @@
     const surcharge = percent(groups.glass.subtotal, glassRate);
     const materials = groups.glass.subtotal + surcharge + groups.hardware.subtotal;
     const costs = materials + groups.labor.subtotal;
-    const markup = percent(estimate.markupBasis === "materials" ? materials : costs, markupRate);
+    const laborTime = groups.labor.entries.reduce((sum, entry) => {
+      const timeUnit = /^(?:h|hr|hrs|hours?|min|mins|minutes?|days?)$/i.test(entry.unit.trim());
+      return sum + (timeUnit ? entry.total : 0);
+    }, 0);
+    const markupBasis = estimate.markupBasis === "labor" ? laborTime : estimate.markupBasis === "all" ? materials + laborTime : materials;
+    const markup = percent(markupBasis, markupRate);
     const subtotal = costs + markup;
     const complete = [glassRate, markupRate, taxRate].every(rate => rate != null) &&
       Object.values(groups).every(group => !group.incomplete) &&
       Object.values(groups).some(group => group.entries.length) && subtotal <= 1000000000;
-    return { groups, surcharge, materials, costs, markup, subtotal, taxRate, complete };
+    return { groups, surcharge, materials, costs, laborTime, markup, subtotal, taxRate, complete };
   }
 
   function quoteTax(result, taxBasis, options = 0) {
