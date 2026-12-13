@@ -1,6 +1,7 @@
 (() => {
   const estimating = window.GorkinEstimating;
   const combinedQuote = window.GorkinCombinedQuote;
+  const library = window.GorkinQuoteLibrary;
   const root = document.getElementById("gorkin-preview");
   const find = selector => root.querySelector(selector);
   const all = selector => [...root.querySelectorAll(selector)];
@@ -35,6 +36,7 @@
   let nextAttachmentId = 1;
   let nextQuoteId = 1;
   let quoteEditor = "original";
+  let editingPreset = null;
   let nextTemplateField = 1;
 
   function addJob(id, data) {
@@ -78,6 +80,7 @@
   const activeCustomer = () => customers.get(currentCustomer);
   const activeJob = () => jobs.get(current);
   const activeQuote = () => activeJob().quotes.get(activeJob().quoteId);
+  const quoteDefinition = (project = activeJob(), quote = activeQuote()) => quote.definition || project.template;
   const dateFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 
   const seedAppointments = [
@@ -165,7 +168,7 @@
   function quoteAmounts(project, quote) {
     const estimate = quote.priceFrom ? estimateResult(quote, quote.priceFrom) : null;
     const base = estimate ? (estimate.complete ? estimate.subtotal : null) : cents(quote.amounts.base);
-    const options = addOnNames(project).flatMap(name => {
+    const options = addOnNames(quoteDefinition(project, quote)).flatMap(name => {
       const item = quote.addons.get(name);
       const value = cents(item?.amount);
       return value == null ? [] : [{ name, value, selected: item.selected }];
@@ -225,17 +228,22 @@
     });
   }
 
+  function renderEstimateGroups(container, estimate, combined = false) {
+    container.replaceChildren(...Object.entries(estimating.categories).map(([key, name]) => {
+      const group = element("fieldset", "estimate-group");
+      group.append(element("legend", "", name), ...editLines(estimate.lines[key], key, combined));
+      group.append(button("Add line", "secondary", { addLine: key }));
+      return group;
+    }));
+  }
+
   function renderEstimate() {
     const quote = activeQuote();
     const estimate = estimateFor(quote, quoteEditor);
-    const groups = Object.entries(estimating.categories).map(([key, name]) => {
-      const group = element("fieldset", "estimate-group");
-      group.append(element("legend", "", name), ...editLines(estimate.lines[key], key, quoteEditor === "combined"));
-      group.append(button("Add line", "secondary", { addLine: key, estimateLine: "" }));
-      return group;
+    renderEstimateGroups(find("[data-estimate-groups]"), estimate, quoteEditor === "combined");
+    find("[data-quote-estimate-settings]").querySelectorAll("[data-estimate-setting]").forEach(input => {
+      input.value = estimate[input.dataset.estimateSetting];
     });
-    find("[data-estimate-groups]").replaceChildren(...groups);
-    all("[data-estimate-setting]").forEach(input => { input.value = estimate[input.dataset.estimateSetting]; });
     find("[data-estimate-sample-tools]").hidden = quoteEditor === "original" && quote.estimateStarted;
     updateEstimate();
   }
@@ -260,7 +268,8 @@
       moneyRow("Glass fabrication", amount(result.groups.glass.subtotal)),
       moneyRow("Glass surcharge", amount(result.surcharge)),
       moneyRow("Hardware & materials", amount(result.groups.hardware.subtotal)),
-      moneyRow("Labor & other job costs", amount(result.groups.labor.subtotal)),
+      moneyRow("Labor times", amount(result.laborTime)),
+      moneyRow("Other job costs", amount(result.groups.labor.subtotal - result.laborTime)),
       moneyRow("Markup", amount(result.markup)),
       moneyRow("Estimated price before tax and add-ons", amount(result.complete ? result.subtotal : null), true),
       moneyRow("Estimated tax before add-ons", amount(result.complete ? estimating.quoteTax(result, estimate.taxBasis) : null))
@@ -426,7 +435,7 @@
   }
 
   function fillClause(container, editing) {
-    const copy = activeJob().template.copy;
+    const copy = quoteDefinition().copy;
     const parts = [];
     let end = 0;
     for (const [token, key, label] of copy.matchAll(fieldPattern)) {
@@ -462,7 +471,7 @@
     find(scopeSlot).append(find("[data-quote-scope-control]"));
 
     if (combined) {
-      const { header, copy } = activeJob().template;
+      const { header, copy } = quoteDefinition();
       const fields = new Map();
       for (const [, key, label] of (header + "\n" + copy).matchAll(fieldPattern)) {
         if (!fields.has(key)) fields.set(key, label);
@@ -480,7 +489,7 @@
       find("[data-glass-area]").value = draft.squareFeet;
       renderPanels(draft);
     } else {
-      find("[data-template-header]").replaceChildren(...[...activeJob().template.header.matchAll(fieldPattern)].map(([, key, label]) => {
+      find("[data-template-header]").replaceChildren(...[...quoteDefinition().header.matchAll(fieldPattern)].map(([, key, label]) => {
         const field = element("label", "", label);
         field.append(makeField(key, label, false));
         return field;
@@ -538,19 +547,20 @@
     updateEstimate();
   }
 
-  function addOnNames(project = activeJob()) {
-    return [...new Set(project.template.addons.split("\n").map(name => name.trim()).filter(Boolean))];
+  function addOnNames(definition = quoteDefinition()) {
+    return [...new Set(definition.addons.split("\n").map(name => name.trim()).filter(Boolean))];
   }
 
   function renderQuote() {
-    const job = activeJob();
     const quote = activeQuote();
+    renderPresetPickers();
     find("[data-quote-name]").value = quote.name;
     find("[data-quote-scope]").value = quote.scope || "";
     find("[data-quote-work-order]").textContent = "Work order # " + (quote.workOrder || "Not assigned");
     quoteNumberInput.value = quote.number;
     quoteNumberStatus.textContent = "";
-    find("[data-template-name]").textContent = job.template.title;
+    find("[data-template-name]").textContent = quoteDefinition().title;
+    all("[data-preset-status]").forEach(status => { status.textContent = ""; });
     all("[data-amount]").forEach(input => { input.value = quote.amounts[input.dataset.amount] || ""; });
     find("[data-discount-enabled]").checked = quote.hasDiscount;
     find("[data-template-addons]").replaceChildren(...addOnNames().map((name, index) => {
@@ -653,7 +663,11 @@
     find("[data-quote-list]").hidden = mode !== "list";
     find("[data-quote-editor]").hidden = mode !== "editor";
     find("[data-quote-customer]").hidden = mode !== "customer";
-    if (mode === "list") renderQuoteList();
+    if (mode === "list") {
+      find('[data-preset-picker="new"]').value = "";
+      renderPresetPickers();
+      renderQuoteList();
+    }
     if (mode === "editor") renderQuote();
     if (mode !== "customer") return;
 
@@ -663,7 +677,7 @@
     if (quote.scope?.trim()) scope.textContent = quote.scope.trim();
     else fillClause(scope, false);
     const header = element("dl");
-    for (const [, key, label] of job.template.header.matchAll(fieldPattern)) {
+    for (const [, key, label] of quoteDefinition(job, quote).header.matchAll(fieldPattern)) {
       const value = quote.values.get(key);
       if (!value) continue;
       const line = element("div", "amount-row");
@@ -680,7 +694,7 @@
       });
     }
     const content = find("[data-customer-content]");
-    content.replaceChildren(element("h2", "", quote.name || job.template.title),
+    content.replaceChildren(element("h2", "", quote.name || quoteDefinition(job, quote).title),
       element("p", "meta", quoteReference(quote)), header, scope, ...renderPricing());
     find("[data-quote-message]").textContent = "";
     find("[data-work-order]").disabled = Boolean(job.workOrder || job.paidOn);
@@ -899,7 +913,236 @@
     for (const value of template.addons.split("\n").filter(Boolean)) addTemplateRow("addons", { value });
     updateTemplateExample();
     showPage("settings");
-    focus(form.elements.namedItem("title"));
+    closeLibraryEditor();
+    renderLibrary();
+    focus(find('[data-new-preset="quote"]'));
+  }
+
+  function presetRecords() {
+    try {
+      return library.read().sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return [];
+    }
+  }
+
+  function renderPresetPickers() {
+    const records = presetRecords();
+    for (const picker of all("[data-preset-picker]")) {
+      const mode = picker.dataset.presetPicker;
+      const kind = mode === "pricing" ? "pricing" : "quote";
+      const currentValue = picker.value;
+      const options = records.filter(record => record.kind === kind);
+      const placeholder = element("option", "", mode === "new" ? "Blank quote" : options.length ? "Choose a template" : "No saved templates");
+      placeholder.value = "";
+      picker.replaceChildren(placeholder, ...options.map(record => {
+        const option = element("option", "", record.name);
+        option.value = record.id;
+        return option;
+      }));
+      if (options.some(record => record.id === currentValue)) picker.value = currentValue;
+      picker.disabled = !options.length;
+      if (mode !== "new") find('[data-use-preset="' + mode + '"]').disabled = !picker.value;
+    }
+  }
+
+  function renderLibrary(message = "") {
+    let records = [];
+    try {
+      records = library.read().sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      message = "This browser’s template storage could not be opened.";
+    }
+    for (const kind of ["quote", "pricing"]) {
+      const list = find('[data-preset-list="' + kind + '"]');
+      const entries = records.filter(record => record.kind === kind);
+      list.replaceChildren(...entries.map(record => {
+        const row = element("div", "library-row");
+        const remove = button("Delete", "secondary", { deletePreset: record.id });
+        remove.setAttribute("aria-label", "Delete " + record.name);
+        row.append(button(record.name, "doc", { editPreset: record.id }), remove);
+        return row;
+      }));
+      if (!entries.length) list.append(element("p", "meta", "No saved templates yet."));
+    }
+    find("[data-library-status]").textContent = message;
+    renderPresetPickers();
+  }
+
+  function libraryQuoteFields(record) {
+    const definition = record.definition;
+    const grid = element("div", "field-grid");
+    const title = orderField("Quote title", "title", record.title);
+    const controls = new Map();
+    for (const [, key, label] of (definition.header + "\n" + definition.copy).matchAll(fieldPattern)) {
+      if (!library.projectFields.has(key) && !controls.has(key)) controls.set(key, label);
+    }
+    const values = new Map(record.values);
+    for (const [key, label] of controls) {
+      const field = orderField(label, key, values.get(key) || "");
+      field.querySelector("input").dataset.presetValue = key;
+      grid.append(field);
+    }
+    const scope = orderField("Custom scope", "scope", record.scope, "textarea");
+    const scopeInput = scope.querySelector("textarea");
+    scopeInput.maxLength = 5000;
+    scopeInput.placeholder = "Use for wording specific to this quote template.";
+    const amounts = element("div", "field-grid library-amounts");
+    const discount = element("label", "check");
+    const checkbox = element("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = record.hasDiscount;
+    checkbox.dataset.presetDiscount = "";
+    discount.append(checkbox, "Show cash or check discount");
+    for (const [label, key] of [["Base price ($)", "base"], ["Deposit ($)", "deposit"], ["Discount amount ($)", "discount"]]) {
+      amounts.append(orderField(label, key, record.amounts[key], "number"));
+    }
+    const options = new Map(record.addons);
+    const addOns = element("fieldset", "estimate-group");
+    addOns.append(element("legend", "", "Add-on options"));
+    for (const name of addOnNames(definition)) {
+      const option = options.get(name) || {};
+      const row = element("div", "field-grid library-addon");
+      const label = element("label", "check");
+      const selected = element("input");
+      selected.type = "checkbox";
+      selected.checked = !!option.selected;
+      label.append(selected, "Include " + name);
+      row.dataset.presetAddon = name;
+      row.append(orderField(name + " ($)", "amount", option.amount || "", "number"), label);
+      addOns.append(row);
+    }
+    if (addOns.children.length === 1) addOns.hidden = true;
+    return [element("p", "meta library-note", "Customer name, room and date are filled on the job’s quote."), title, grid, scope, discount, amounts, addOns];
+  }
+
+  function renderLibraryPricing() {
+    const container = find("[data-library-fields]");
+    const estimate = editingPreset.estimate;
+    const fields = find("[data-quote-estimate-settings]").cloneNode(true);
+    fields.removeAttribute("data-quote-estimate-settings");
+    const pricedGroups = element("div");
+    pricedGroups.dataset.libraryPriceGroups = "";
+    renderEstimateGroups(pricedGroups, estimate);
+    fields.querySelectorAll("[data-estimate-setting]").forEach(input => { input.value = estimate[input.dataset.estimateSetting]; });
+    container.replaceChildren(
+      element("p", "meta library-note", "Set rates and any default quantities you reuse. Leave job-specific quantities blank."),
+      pricedGroups, fields
+    );
+    updateLineOutputs(pricedGroups, estimate.lines);
+  }
+
+  function openLibraryEditor(kind, existing) {
+    const common = { kind, id: crypto.randomUUID(), name: "" };
+    editingPreset = existing ? structuredClone(existing) : kind === "quote" ? {
+      ...common, definition: { ...defaults }, title: "", scope: "", values: [], amounts: { base: "", deposit: "", discount: "" },
+      hasDiscount: false, addons: []
+    } : { ...common, estimate: combinedQuote.newDraft().estimate };
+    const editor = find("[data-library-editor]");
+    const libraryForm = find("[data-library-form]");
+    const name = libraryForm.elements.namedItem("name");
+    name.value = editingPreset.name;
+    name.placeholder = kind === "quote" ? "Frameless hinged door quote" : "Supplier · ½-inch glass";
+    find("[data-library-editor-title]").textContent = (existing ? "Edit " : "New ") + (kind === "quote" ? "quote template" : "pricing template");
+    find("[data-copy-preset]").hidden = !existing;
+    find("[data-library-form-status]").textContent = "";
+    if (kind === "pricing") renderLibraryPricing();
+    else find("[data-library-fields]").replaceChildren(...libraryQuoteFields(editingPreset));
+    editor.hidden = false;
+    name.focus();
+  }
+
+  function closeLibraryEditor() {
+    editingPreset = null;
+    find("[data-library-editor]").hidden = true;
+    find("[data-library-fields]").replaceChildren();
+  }
+
+  function storePreset(saveAsNew = false) {
+    const libraryForm = find("[data-library-form]");
+    const status = find("[data-library-form-status]");
+    if (!libraryForm.reportValidity()) return;
+    const name = libraryForm.elements.namedItem("name").value.trim();
+    if (!name) {
+      status.textContent = "Enter a template name.";
+      return;
+    }
+    const record = { ...editingPreset, name };
+    if (saveAsNew) record.id = crypto.randomUUID();
+    if (record.kind === "quote") {
+      const fields = find("[data-library-fields]");
+      const textValue = key => fields.querySelector('[data-order-field="' + key + '"]').value.trim();
+      record.title = textValue("title");
+      record.scope = textValue("scope");
+      record.amounts = { base: textValue("base"), deposit: textValue("deposit"), discount: textValue("discount") };
+      record.hasDiscount = fields.querySelector("[data-preset-discount]").checked;
+      record.values = [...fields.querySelectorAll("[data-preset-value]")].map(input => [input.dataset.presetValue, input.value.trim()]);
+      record.addons = [...fields.querySelectorAll("[data-preset-addon]")].map(row => [row.dataset.presetAddon, {
+        amount: row.querySelector('input[type="number"]').value,
+        selected: row.querySelector('input[type="checkbox"]').checked
+      }]);
+    }
+    try {
+      if (!library.save(record)) {
+        status.textContent = "A template already uses that name.";
+        return;
+      }
+    } catch {
+      status.textContent = "Template could not be saved. Check this browser’s storage settings.";
+      return;
+    }
+    closeLibraryEditor();
+    renderLibrary("Saved “" + name + "” in this browser.");
+    focus(all("[data-edit-preset]").find(control => control.dataset.editPreset === record.id));
+  }
+
+  function selectedPreset(mode) {
+    const id = find('[data-preset-picker="' + mode + '"]').value;
+    return id && presetRecords().find(record => record.id === id);
+  }
+
+  function applyQuotePreset(quote, record) {
+    quote.definition = { ...record.definition };
+    quote.name = record.title || record.name;
+    quote.scope = record.scope;
+    const projectValues = [...quote.values].filter(([key]) => library.projectFields.has(key));
+    quote.values = new Map([...record.values, ...projectValues]);
+    const contact = activeCustomer().contact;
+    if (!quote.values.has("customer")) quote.values.set("customer", contact.name || activeCustomer().name);
+    if (!quote.values.has("room")) quote.values.set("room", activeJob().room || "");
+    quote.addons = new Map(structuredClone(record.addons));
+    quote.hasDiscount = record.hasDiscount;
+    quote.amounts = { ...quote.amounts, deposit: record.amounts.deposit, discount: record.amounts.discount };
+    if (record.amounts.base !== "") {
+      quote.amounts.base = record.amounts.base;
+      quote.priceFrom = null;
+    }
+    if (quote.combined) combinedQuote.sync(quote.combined, quote.values);
+    quote.saved = false;
+  }
+
+  function applyPricingPreset(quote, record) {
+    const estimate = structuredClone(record.estimate);
+    if (quoteEditor === "original") {
+      quote.estimate = estimate;
+      quote.estimateStarted = true;
+    } else {
+      const draft = quote.combined;
+      const linkedUnits = { glass: "sq ft", hinges: "each", clamps: "each", handle: "set" };
+      for (const line of [...estimate.lines.glass, ...estimate.lines.hardware]) {
+        if (!line.shared) continue;
+        if (line.unit.trim().toLowerCase() !== linkedUnits[line.shared]) delete line.shared;
+        else line.pricingLabel = line.description;
+      }
+      const glass = estimate.lines.glass.find(entry => entry.shared === "glass");
+      if (glass && !draft.squareFeet && draft.areaMode === "manual") draft.squareFeet = glass.quantity;
+      draft.estimate = estimate;
+      draft.started = true;
+      combinedQuote.sync(draft, quote.values);
+      find("[data-glass-area]").value = draft.squareFeet;
+    }
+    quote.saved = false;
+    renderEstimate();
   }
 
   function shiftDays(date, n) {
@@ -1155,7 +1398,7 @@
       lines: structuredClone(estimate.lines[kind].filter(entry => entry.quantity && Number(entry.quantity) !== 0))
     }]));
     return {
-      quoteId: project.quoteId, quoteName: quote.name || project.template.title, scope: clause.textContent,
+      quoteId: project.quoteId, quoteName: quote.name || quoteDefinition(project, quote).title, scope: clause.textContent,
       customer: customer.contact.name || customer.name, site: customer.contact.address || "",
       phone: customer.contact.phone || "", date, pricing,
       discount: useDiscount ? discount : 0, total, deposit: deposit != null && deposit <= total ? deposit : null,
@@ -1334,6 +1577,54 @@
     const control = event.target.closest("button");
     if (!control) return;
     const data = control.dataset;
+    if (control.closest("[data-library-editor]")) {
+      if (data.closeLibrary != null) {
+        const kind = editingPreset.kind;
+        closeLibraryEditor();
+        focus(find('[data-new-preset="' + kind + '"]'));
+      }
+      if (data.copyPreset != null) storePreset(true);
+      const group = data.addLine || data.removeLine;
+      if (group) {
+        const lines = editingPreset.estimate.lines[group];
+        const index = data.addLine ? lines.length : Number(data.lineIndex);
+        if (data.addLine) lines.push(estimating.line());
+        else lines.splice(index, 1);
+        renderLibraryPricing();
+        const editor = find("[data-library-fields]");
+        focus(editor.querySelector('[data-line-group="' + group + '"][data-line-index="' + Math.min(index, lines.length - 1) + '"] input') ||
+          editor.querySelector('[data-add-line="' + group + '"]'));
+      }
+      return;
+    }
+    if (data.newPreset) openLibraryEditor(data.newPreset);
+    if (data.editPreset) {
+      const preset = presetRecords().find(record => record.id === data.editPreset);
+      if (preset) openLibraryEditor(preset.kind, preset);
+    }
+    if (data.deletePreset) {
+      const preset = presetRecords().find(record => record.id === data.deletePreset);
+      if (!preset || !window.confirm("Delete “" + preset.name + "” from this browser?")) return;
+      try {
+        library.remove(preset.id);
+      } catch {
+        renderLibrary("Template could not be deleted.");
+        return;
+      }
+      if (editingPreset?.id === preset.id) closeLibraryEditor();
+      renderLibrary("Template deleted.");
+      focus(find('[data-new-preset="' + preset.kind + '"]'));
+    }
+    if (data.usePreset) {
+      const preset = selectedPreset(data.usePreset);
+      if (!preset) return;
+      const quote = activeQuote();
+      if (data.usePreset === "quote") {
+        applyQuotePreset(quote, preset);
+        renderQuote();
+      } else applyPricingPreset(quote, preset);
+      find('[data-preset-status="' + preset.kind + '"]').textContent = "Loaded “" + preset.name + "”.";
+    }
     if (data.page) showPage(data.page);
     if (data.job) openJob(data.job);
     if (data.customer) openCustomer(data.customer);
@@ -1407,7 +1698,9 @@
     }
     if (data.newQuote != null) {
       const job = activeJob();
+      const preset = selectedPreset("new");
       createQuote(job, "Quote " + (job.quotes.size + 1));
+      if (preset) applyQuotePreset(activeQuote(), preset);
       showQuoteMode("editor");
       focus(find("[data-quote-name]"));
     }
@@ -1517,6 +1810,22 @@
 
   root.addEventListener("input", ({ target: input }) => {
     const data = input.dataset;
+    if (input.closest("[data-library-editor]")) {
+      if (editingPreset.kind === "pricing") {
+        const estimate = editingPreset.estimate;
+        const lineRow = input.closest("[data-line-group]");
+        if (data.lineKey) {
+          estimate.lines[lineRow.dataset.lineGroup][Number(lineRow.dataset.lineIndex)][data.lineKey] = input.value;
+          updateLineOutputs(find("[data-library-price-groups]"), estimate.lines);
+        }
+        if (data.estimateSetting) estimate[data.estimateSetting] = input.value;
+      }
+      return;
+    }
+    if (data.presetPicker && data.presetPicker !== "new") {
+      find('[data-use-preset="' + data.presetPicker + '"]').disabled = !input.value;
+      find('[data-preset-status="' + data.presetPicker + '"]').textContent = "";
+    }
     const job = activeJob();
     const quote = activeQuote();
     if (data.field) {
@@ -1594,6 +1903,17 @@
       if (input.checked) quote.attachments.add(data.quoteFile);
       else quote.attachments.delete(data.quoteFile);
     }
+  });
+
+  find("[data-library-form]").addEventListener("submit", event => {
+    event.preventDefault();
+    storePreset();
+  });
+
+  window.addEventListener("storage", event => {
+    if (event.key !== library.storageKey && event.key !== null) return;
+    if (find('[data-screen="settings"]').hidden) renderPresetPickers();
+    else renderLibrary();
   });
 
   form.addEventListener("input", updateTemplateExample);

@@ -7,10 +7,11 @@
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; frame-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Gorkin Glass · Workspace Demo</title>
-  <link rel="stylesheet" href="./styles.css?v=combined-editor">
-  <script src="./estimating.js" defer></script>
-  <script src="./combined-quote.js" defer></script>
-  <script src="./app.js?v=combined-editor" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=quote-library">
+  <script src="./estimating.js?v=quote-library" defer></script>
+  <script src="./combined-quote.js?v=quote-library" defer></script>
+  <script src="./quote-library.js" defer></script>
+  <script src="./app.js?v=quote-library" defer></script>
   <script src="./poop-hours.js" defer></script>
 </head>
 <body>
@@ -147,7 +148,11 @@
           </div>
           <div data-section="quote" hidden>
             <div data-quote-list>
-              <div class="section-header"><h2>Quotes</h2><button class="action" type="button" data-new-quote>New quote</button></div>
+              <div class="section-header"><h2>Quotes</h2></div>
+              <div class="template-picker">
+                <label class="stacked">Start from a quote template<select data-preset-picker="new"></select></label>
+                <button class="action" type="button" data-new-quote>New quote</button>
+              </div>
               <div class="panel list" data-quote-rows></div>
             </div>
             <div data-quote-editor hidden>
@@ -161,6 +166,11 @@
                 <p class="meta quote-number-status" id="quote-number-status" role="status"></p>
               </div>
               <div class="quote-name"><label class="stacked">Quote name<input data-quote-name maxlength="100"></label></div>
+              <div class="template-picker">
+                <label class="stacked">Quote template<select data-preset-picker="quote"></select></label>
+                <button class="secondary" type="button" data-use-preset="quote" disabled>Apply quote template</button>
+              </div>
+              <p class="meta template-picker-status" role="status" data-preset-status="quote"></p>
               <section class="panel combined-quote-details" id="combined-quote-details" data-combined-details hidden>
                 <h2>Job details</h2>
                 <p class="meta">Glass and hardware details carry into the scope and internal pricing below.</p>
@@ -185,18 +195,24 @@
               <details class="panel estimate-panel" data-estimate-panel>
                 <summary data-estimate-title>Estimate from quantities</summary>
                 <div class="estimate-body">
+                  <div class="template-picker">
+                    <label class="stacked">Pricing template<select data-preset-picker="pricing"></select></label>
+                    <button class="secondary" type="button" data-use-preset="pricing" disabled>Load pricing template</button>
+                  </div>
+                  <p class="meta template-picker-status" role="status" data-preset-status="pricing"></p>
                   <p class="meta" data-estimate-intro>Enter quantities and unit rates to calculate the base quote. Only the selling price and selected options appear on the customer quote.</p>
                   <div class="tools" data-estimate-sample-tools><button type="button" class="secondary" data-load-estimate>Load fictional example</button></div>
                   <div data-estimate-groups></div>
-                  <fieldset class="estimate-group">
+                  <fieldset class="estimate-group" data-quote-estimate-settings>
                     <legend>Surcharge, markup &amp; tax</legend>
-                    <div class="field-grid">
+                    <div class="field-grid estimate-settings-fields">
                       <label>Glass surcharge (%)<input data-estimate-setting="glassSurcharge" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
                       <label>Markup (%)<input data-estimate-setting="markup" type="number" min="0" max="1000" step="0.01" inputmode="decimal"></label>
-                      <label>Apply markup to<select data-estimate-setting="markupBasis"><option value="materials">Materials</option><option value="all">Materials and job costs</option></select></label>
+                      <label class="estimate-select">Apply markup to<select data-estimate-setting="markupBasis"><option value="materials">Material costs</option><option value="labor">Labor times</option><option value="all">Materials and labor times</option></select></label>
                       <label>Sales tax (%)<input data-estimate-setting="tax" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
-                      <label>Apply tax to<select data-estimate-setting="taxBasis"><option value="subtotal">Selling subtotal and selected add-ons</option><option value="materials">Material costs</option></select></label>
+                      <label class="estimate-select">Apply tax to<select data-estimate-setting="taxBasis"><option value="subtotal">Selling subtotal and selected add-ons</option><option value="materials">Material costs</option></select></label>
                     </div>
+                    <p class="meta">Use hours, minutes, or days as the unit for labor lines. Fixed charges such as delivery are added at cost.</p>
                   </fieldset>
                   <dl class="estimate-totals" data-estimate-totals></dl>
                   <div class="tools"><button type="button" class="action" data-apply-estimate>Use estimate for quote</button></div>
@@ -316,8 +332,35 @@
         </section>
         <section data-screen="settings" hidden>
           <button class="back" type="button" data-settings-back>Back to jobs</button>
-          <header class="title-row"><div><h1>Company quote template</h1><p class="muted">Starting form for new jobs.</p></div></header>
-          <section class="panel settings-form">
+          <header class="title-row"><div><h1>Settings</h1><p class="muted">Quote and pricing templates</p></div></header>
+          <p class="meta library-note">Templates are saved in this browser. Use this same browser to find them again.</p>
+          <div class="template-library-grid">
+            <section class="panel" aria-labelledby="quote-library-heading">
+              <div class="section-header"><h2 id="quote-library-heading">Quote templates</h2><button class="secondary" type="button" data-new-preset="quote">New quote template</button></div>
+              <div data-preset-list="quote"></div>
+            </section>
+            <section class="panel" aria-labelledby="pricing-library-heading">
+              <div class="section-header"><h2 id="pricing-library-heading">Pricing templates</h2><button class="secondary" type="button" data-new-preset="pricing">New pricing template</button></div>
+              <div data-preset-list="pricing"></div>
+            </section>
+          </div>
+          <p class="meta template-picker-status" role="status" data-library-status></p>
+          <section class="panel settings-form notes" data-library-editor hidden>
+            <h2 data-library-editor-title></h2>
+            <form data-library-form>
+              <label class="stacked library-name">Template name<input name="name" maxlength="100" required></label>
+              <div data-library-fields></div>
+              <div class="tools">
+                <button class="action" type="submit">Save template</button>
+                <button class="secondary" type="button" data-copy-preset hidden>Save as new template</button>
+                <button class="secondary" type="button" data-close-library>Cancel</button>
+              </div>
+              <p class="meta template-picker-status" role="status" data-library-form-status></p>
+            </form>
+          </section>
+          <details class="panel settings-form notes">
+            <summary class="company-template-summary">Company quote template</summary>
+            <p class="meta">Starting form for quotes created during this session.</p>
             <form data-template-settings>
               <label class="stacked">Template name<input name="title" required maxlength="100"></label>
               <div class="template-editor">
@@ -330,7 +373,7 @@
               <section class="template-preview" aria-label="Template preview"><h2>Template preview</h2><p data-template-example></p></section>
               <div class="tools"><button class="action" type="submit">Apply template</button><span class="settings-state" data-settings-state role="status"></span></div>
             </form>
-          </section>
+          </details>
         </section>
         <section data-screen="schedule" hidden>
           <header class="title-row"><div><h1>Schedule</h1><p class="muted" data-week-range></p></div><button class="action" type="button" data-schedule-start="calendar">Add to schedule</button></header>

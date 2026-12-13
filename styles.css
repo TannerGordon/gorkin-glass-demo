@@ -292,3 +292,25 @@ body { margin: 0; }
   #gorkin-preview .combined-panel-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #gorkin-preview .combined-panel-row button { grid-column: 2; justify-self: end; }
 }
+
+#gorkin-preview .template-picker { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+#gorkin-preview .template-picker label { flex: 1 1 190px; max-width: 430px; min-width: 0; }
+#gorkin-preview .template-picker button { min-height: 40px; }
+#gorkin-preview .template-picker-status:empty { display: none; }
+#gorkin-preview .template-picker-status { margin: 6px 0 10px; overflow-wrap: anywhere; }
+#gorkin-preview .library-note { margin-bottom: 12px; }
+#gorkin-preview .template-library-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+#gorkin-preview .library-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+#gorkin-preview .library-row + .library-row { border-top: 1px solid var(--line); }
+#gorkin-preview .library-row .doc { min-width: 0; overflow-wrap: anywhere; }
+#gorkin-preview .library-name { max-width: 430px; }
+#gorkin-preview [data-library-fields] { margin-top: 14px; }
+#gorkin-preview [data-library-fields] > .field-grid { margin-top: 10px; }
+#gorkin-preview .library-addon { align-items: end; }
+#gorkin-preview .company-template-summary { cursor: pointer; color: var(--green); font-weight: 650; }
+#gorkin-preview .company-template-summary + p { margin: 10px 0; }
+
+@container gorkin (max-width: 600px) {
+  #gorkin-preview .template-library-grid { grid-template-columns: 1fr; }
+  #gorkin-preview .estimate-settings-fields .estimate-select { grid-column: 1 / -1; }
+}

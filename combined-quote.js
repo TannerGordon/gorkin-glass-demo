@@ -43,7 +43,8 @@
     for (const line of [...draft.estimate.lines.glass, ...draft.estimate.lines.hardware]) {
       if (!line.shared) continue;
       const [description, quantity] = linked[line.shared];
-      line.description = description;
+      line.description = line.pricingLabel && line.pricingLabel !== description.split(" · ")[0]
+        ? describe(line.pricingLabel, description.split(" · ").slice(1)) : description;
       if (quantity != null) line.quantity = quantity;
     }
   }
