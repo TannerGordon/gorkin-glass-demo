@@ -6,8 +6,7 @@
   #gorkin-preview .app{--ink:light-dark(#182738,#e8eff8);--sub:light-dark(#50637a,#b7c9df);--paper:light-dark(#fff,#1d2a3a);--base:light-dark(#f3f6fa,#151e2a);--line:light-dark(#d8e2ed,#3c4d62);--green:light-dark(#165da4,#aed3ff);--mint:light-dark(#e5f0fd,#263d57);--action:light-dark(#165da4,#aed3ff);--action-text:light-dark(#fff,#152a46);background:var(--base);color:var(--ink);border:1px solid var(--line);border-radius:13px;overflow:hidden;max-width:100%;margin-inline:auto;container:gorkin / inline-size}
   #gorkin-preview .shell{display:grid;grid-template-columns:164px minmax(0,1fr);min-height:530px}
   #gorkin-preview .sidebar{background:var(--paper);border-right:1px solid var(--line);padding:21px 12px;display:flex;flex-direction:column;gap:6px}
-  #gorkin-preview .brand{display:flex;gap:9px;align-items:center;padding:0 5px;margin:0 0 19px;font-size:15px;font-weight:700;white-space:nowrap;letter-spacing:-.025em}
-  #gorkin-preview .mark{display:grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--action);color:var(--action-text);font-size:13px}
+  #gorkin-preview .brand{display:block;width:min(100%,150px);height:auto;margin:0 0 19px}
   #gorkin-preview .sidebar button{background:transparent;border:0;border-radius:7px;text-align:left;min-height:39px;padding:7px 10px;display:flex;gap:8px;align-items:center;font-weight:550}
   #gorkin-preview .sidebar button[aria-current=page]{background:var(--mint);color:var(--green)}
   #gorkin-preview .sidebar svg,#gorkin-preview .doc svg{width:17px;height:17px;flex:none}
@@ -102,7 +101,6 @@
   #gorkin-preview .clause{white-space:pre-wrap}
   @container gorkin (max-width:690px){
     #gorkin-preview .sidebar{flex-direction:row;align-items:center;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:8px 12px;gap:4px}
-    #gorkin-preview .brand{margin:0 auto 0 0;padding:0 8px 0 0}
     #gorkin-preview .sidebar button{font-size:13px;padding:5px 8px}
     #gorkin-preview .sidebar small{display:none}
     #gorkin-preview main{padding-top:18px}
@@ -175,8 +173,8 @@ body { margin: 0; }
 }
 @container gorkin (max-width: 840px) {
   #gorkin-preview .shell { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
-  #gorkin-preview .sidebar { flex-direction:row; align-items:center; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; gap:5px; }
-  #gorkin-preview .brand { margin:0 auto 0 0; padding:0 8px 0 0; }
+  #gorkin-preview .sidebar { flex-direction:row; align-items:center; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--line); padding:8px 12px; gap:4px; }
+  #gorkin-preview .brand { width:clamp(90px,29cqw,126px); margin:0 auto 0 0; }
   #gorkin-preview .sidebar button { font-size:13px; padding:5px 8px; }
   #gorkin-preview .sidebar small { display:none; }
   #gorkin-preview main { padding-top:15px; }
